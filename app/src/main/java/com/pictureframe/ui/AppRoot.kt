@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pictureframe.ui.frame.FrameViewModel
 import com.pictureframe.ui.frame.SlideshowScreen
-import com.pictureframe.ui.login.LoginScreen
+import com.pictureframe.ui.login.HomeScreen
 import com.pictureframe.ui.picker.FolderPickerScreen
 import com.pictureframe.ui.settings.SettingsScreen
 
@@ -29,8 +29,8 @@ fun AppRoot(appVm: AppViewModel, frameVm: FrameViewModel) {
 
     val s = settings
     val screen = when {
-        !signedIn -> Screen.LOGIN
         s == null -> Screen.BLANK
+        !signedIn || route == Route.HOME -> Screen.HOME
         s.folderPath == null || route == Route.PICKER -> Screen.PICKER
         route == Route.SETTINGS -> Screen.SETTINGS
         else -> Screen.SLIDESHOW
@@ -44,12 +44,13 @@ fun AppRoot(appVm: AppViewModel, frameVm: FrameViewModel) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when (screen) {
             Screen.BLANK -> Unit
-            Screen.LOGIN -> LoginScreen(appVm)
+            Screen.HOME -> HomeScreen(appVm, hasFolder = s?.folderPath != null)
             Screen.PICKER -> FolderPickerScreen(
                 hasFolder = s?.folderPath != null,
                 initialIncludeSubfolders = s?.includeSubfolders ?: false,
                 onChoose = appVm::chooseFolder,
                 onClose = { appVm.navigate(Route.SLIDESHOW) },
+                onHome = { appVm.navigate(Route.HOME) },
             )
             Screen.SETTINGS -> {
                 BackHandler { appVm.navigate(Route.SLIDESHOW) }
@@ -60,6 +61,7 @@ fun AppRoot(appVm: AppViewModel, frameVm: FrameViewModel) {
                 settings = s!!,
                 vm = frameVm,
                 onOpenSettings = { appVm.navigate(Route.SETTINGS) },
+                onHome = { appVm.navigate(Route.HOME) },
                 onChangeFolder = { appVm.navigate(Route.PICKER) },
             )
         }
@@ -67,7 +69,7 @@ fun AppRoot(appVm: AppViewModel, frameVm: FrameViewModel) {
     }
 }
 
-private enum class Screen { BLANK, LOGIN, PICKER, SETTINGS, SLIDESHOW }
+private enum class Screen { BLANK, HOME, PICKER, SETTINGS, SLIDESHOW }
 
 /** Keep-screen-on flag and window brightness. While sleeping the flag is cleared so the screen times out. */
 @Composable

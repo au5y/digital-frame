@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.stateIn
 
 enum class Provider(val label: String) { DROPBOX("Dropbox"), ONEDRIVE("OneDrive") }
 
+data class SavedFolder(val path: String, val display: String, val includeSubfolders: Boolean)
+
 /** Sign-in state for one cloud drive. */
 interface CloudAuth {
     val signedIn: StateFlow<Boolean>
@@ -49,6 +51,26 @@ class Accounts(
     fun select(p: Provider) {
         prefs.edit { putString(KEY, p.name) }
         _provider.value = p
+    }
+
+    /** The folder last played from each provider, so switching back restores it. */
+    fun savedFolder(p: Provider): SavedFolder? {
+        val path = prefs.getString("folder_${p.name}", null) ?: return null
+        return SavedFolder(
+            path,
+            prefs.getString("display_${p.name}", null) ?: path,
+            prefs.getBoolean("subfolders_${p.name}", false),
+        )
+    }
+
+    fun saveFolder(p: Provider, folder: SavedFolder?) = prefs.edit {
+        if (folder == null) {
+            remove("folder_${p.name}"); remove("display_${p.name}"); remove("subfolders_${p.name}")
+        } else {
+            putString("folder_${p.name}", folder.path)
+            putString("display_${p.name}", folder.display)
+            putBoolean("subfolders_${p.name}", folder.includeSubfolders)
+        }
     }
 
     private companion object {

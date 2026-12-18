@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pictureframe.container
 import com.pictureframe.data.auth.Provider
+import com.pictureframe.data.auth.SavedFolder
 import com.pictureframe.data.settings.FrameSettings
 import com.pictureframe.data.settings.HiddenPhoto
 import kotlinx.coroutines.CancellationException
@@ -17,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class Route { SLIDESHOW, PICKER, SETTINGS }
+enum class Route { HOME, SLIDESHOW, PICKER, SETTINGS }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val c = app.container
@@ -47,17 +48,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _loginError = MutableStateFlow<String?>(null)
     val loginError: StateFlow<String?> = _loginError.asStateFlow()
 
+    val dropboxSignedIn: StateFlow<Boolean> = c.dropboxAuth.signedIn
+    val oneDriveSignedIn: StateFlow<Boolean> = c.oneDriveAuth.signedIn
+
     fun onResume() {
         if (c.dropboxAuth.completeLogin()) {
-            c.accounts.select(Provider.DROPBOX)
-            _route.value = Route.PICKER
+            viewModelScope.launch { openSource(Provider.DROPBOX) }
         }
     }
 
     fun startDropboxLogin(activity: Activity) {
         _loginError.value = null
-        c.accounts.select(Provider.DROPBOX)
         c.dropboxAuth.startLogin(activity)
+    }
+
+    /** From the home page: play this source, signing in first if needed. */
+    fun chooseSource(p: Provider, activity: Activity, oneDriveLogin: () -> Unit) {
+        when {
+            c.accounts.auth(p).signedIn.value -> viewModelScope.launch { openSource(p) }
+            p == Provider.DROPBOX -> startDropboxLogin(activity)
+            else -> oneDriveLogin()
+        }
+    }
+
+    /** Makes [p] the active source, restoring the folder last played from it. */
+    private suspend fun openSource(p: Provider) {
+        val old = c.accounts.provider.value
+        if (old != p) {
+            val s = c.settings.current()
+            c.accounts.saveFolder(
+                old, s.folderPath?.let { SavedFolder(it, s.folderDisplay ?: it, s.includeSubfolders) },
+            )
+            if (s.offlineMode) c.offline.disable()
+            c.images.clear()
+            c.previews.clear()
+            // Clear the folder before switching so nothing is asked of the wrong service.
+            c.settings.update { it.copy(folderPath = null, folderDisplay = null, offlineMode = false) }
+            c.accounts.select(p)
+            val saved = c.accounts.savedFolder(p)
+            c.settings.update {
+                it.copy(
+                    folderPath = saved?.path,
+                    folderDisplay = saved?.display,
+                    includeSubfolders = saved?.includeSubfolders ?: false,
+                )
+            }
+        }
+        _route.value = if (c.settings.current().folderPath == null) Route.PICKER else Route.SLIDESHOW
     }
 
     /** Intent for the Microsoft sign-in page, or null if it can't be shown. */
@@ -73,8 +110,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 c.oneDriveAuth.completeLogin(data)
-                c.accounts.select(Provider.ONEDRIVE)
-                _route.value = Route.PICKER
+                openSource(Provider.ONEDRIVE)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -113,11 +149,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             c.accounts.current.revoke()
             c.accounts.current.signOutLocal()
+            c.accounts.saveFolder(c.accounts.provider.value, null)
             c.previews.clear()
             c.offline.disable()
             c.images.clear()
             c.settings.reset()
-            _route.value = Route.SLIDESHOW
+            _route.value = Route.HOME
         }
     }
 

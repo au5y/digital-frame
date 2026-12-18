@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -83,6 +84,8 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { c.settings.flow.collect { onSettings(it) } }
+        // A different cloud drive: drop links and listings from the old one.
+        viewModelScope.launch { c.accounts.provider.drop(1).collect { reload() } }
         viewModelScope.launch {
             while (isActive) {
                 updateSleeping()

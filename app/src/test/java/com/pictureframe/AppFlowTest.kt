@@ -91,6 +91,33 @@ class AppFlowTest {
         }
     }
 
+    @Test fun homeButtonReturnsToSourcePage() {
+        signIn()
+        runAndroidComposeUiTest<MainActivity> {
+            waitFor("Family")
+            onNodeWithText("Play this folder").performClick()
+            waitForPhoto()
+            onAllNodes(slide)[0].performTouchInput { click(center) }
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasContentDescription("Home")).fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithContentDescription("Home").performClick()
+            waitFor("Picture Frame")
+            onNodeWithText("OneDrive").assertExists()
+            onNodeWithText("Playing now").assertExists()
+            onNodeWithText("Dropbox").performClick()
+            waitForPhoto()
+        }
+    }
+
+    @Test fun signedOutShowsSourcePage() {
+        val app = ApplicationProvider.getApplicationContext<PictureFrameApp>()
+        testContainer = AppContainer(app, FakeSource())
+        runAndroidComposeUiTest<MainActivity> {
+            waitFor("Picture Frame")
+            onNodeWithText("Dropbox").assertExists()
+            onNodeWithText("OneDrive").assertExists()
+        }
+    }
+
     @Test fun panAndZoomModesPlay() {
         signIn()
         runBlocking {

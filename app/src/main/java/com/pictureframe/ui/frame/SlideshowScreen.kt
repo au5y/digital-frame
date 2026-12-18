@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -72,6 +73,7 @@ fun SlideshowScreen(
     vm: FrameViewModel,
     onOpenSettings: () -> Unit,
     onChangeFolder: () -> Unit,
+    onHome: () -> Unit = {},
 ) {
     if (state.sleeping) {
         SleepScreen(state, settings, onWake = vm::wakeNow)
@@ -131,12 +133,20 @@ fun SlideshowScreen(
 
         if (settings.overlayEnabled && state.slide != null) InfoOverlay(settings, state.info)
 
-        if (state.offline) {
-            Icon(
-                FrameIcons.CloudOff, contentDescription = "Offline",
-                tint = Color.White.copy(alpha = 0.5f),
-                modifier = Modifier.align(Alignment.TopStart).padding(20.dp).size(20.dp),
-            )
+        Row(
+            Modifier.align(Alignment.TopStart).padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnimatedVisibility(visible = state.controlsVisible, enter = fadeIn(), exit = fadeOut()) {
+                RoundButton(Icons.Filled.Home, "Home", Modifier.padding(end = 16.dp), onHome)
+            }
+            if (state.offline) {
+                Icon(
+                    FrameIcons.CloudOff, contentDescription = "Offline",
+                    tint = Color.White.copy(alpha = 0.5f),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
 
         AnimatedVisibility(

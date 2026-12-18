@@ -41,6 +41,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,13 +73,14 @@ fun FolderPickerScreen(
     initialIncludeSubfolders: Boolean,
     onChoose: (path: String, display: String, includeSubfolders: Boolean) -> Unit,
     onClose: () -> Unit,
-    vm: FolderPickerViewModel = viewModel(),
+    onHome: () -> Unit = {},
+    vm: FolderPickerViewModel = viewModel(key = LocalContext.current.container.source.serviceName),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var includeSub by rememberSaveable { mutableStateOf(initialIncludeSubfolders) }
 
-    BackHandler(enabled = !state.isRoot || hasFolder) {
-        if (!vm.up()) onClose()
+    BackHandler {
+        if (!vm.up()) { if (hasFolder) onClose() else onHome() }
     }
 
     FolderPickerContent(
@@ -94,6 +96,7 @@ fun FolderPickerScreen(
         onQueryChange = vm::setQuery,
         onChoose = { onChoose(state.path, state.display.ifEmpty { state.service }, includeSub) },
         onClose = onClose,
+        onHome = onHome,
         thumbnail = LocalContext.current.container.previews::load,
     )
 }
@@ -111,6 +114,7 @@ fun FolderPickerContent(
     onRetry: () -> Unit,
     onChoose: () -> Unit,
     onClose: () -> Unit,
+    onHome: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onCloseSearch: () -> Unit = {},
     onQueryChange: (String) -> Unit = {},
@@ -144,6 +148,7 @@ fun FolderPickerContent(
                             Icon(Icons.Filled.Search, contentDescription = "Search folders")
                         }
                     }
+                    IconButton(onClick = onHome) { Icon(Icons.Filled.Home, contentDescription = "Home") }
                     if (hasFolder) {
                         IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
                     }
