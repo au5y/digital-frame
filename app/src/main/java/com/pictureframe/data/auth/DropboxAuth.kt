@@ -1,0 +1,70 @@
+package com.pictureframe.data.auth
+
+import android.app.Activity
+import com.dropbox.core.DbxRequestConfig
+import com.dropbox.core.android.Auth
+import com.dropbox.core.oauth.DbxCredential
+import com.dropbox.core.v2.DbxClientV2
+import com.pictureframe.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+
+class NotSignedInException : Exception("Not signed in to Dropbox")
+
+/** OAuth 2 PKCE sign-in (no app secret on the device) and a lazily-built Dropbox client. */
+class DropboxAuth(private val tokens: TokenStore) {
+
+    val requestConfig: DbxRequestConfig =
+        DbxRequestConfig.newBuilder("PictureFrame/${BuildConfig.VERSION_NAME}").build()
+
+    private val _signedIn = MutableStateFlow(tokens.load() != null)
+    val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
+
+    val isConfigured: Boolean get() = APP_KEY.isNotBlank()
+
+    @Volatile private var client: DbxClientV2? = null
+    private var loginPending = false
+
+    fun startLogin(activity: Activity) {
+        loginPending = true
+        Auth.startOAuth2PKCE(activity, APP_KEY, requestConfig, SCOPES)
+    }
+
+    /** Call from onResume. Returns true if a sign-in just completed. */
+    fun completeLogin(): Boolean {
+        if (!loginPending) return false
+        val credential = Auth.getDbxCredential() ?: return false
+        val refresh = credential.refreshToken ?: return false
+        loginPending = false
+        tokens.save(refresh)
+        synchronized(this) { client = DbxClientV2(requestConfig, credential) }
+        _signedIn.value = true
+        return true
+    }
+
+    @Synchronized
+    fun client(): DbxClientV2 {
+        client?.let { return it }
+        val refresh = tokens.load() ?: throw NotSignedInException()
+        // Empty, already-expired access token: the SDK refreshes it on first use.
+        return DbxClientV2(requestConfig, DbxCredential("", 0L, refresh, APP_KEY)).also { client = it }
+    }
+
+    suspend fun revoke() = withContext(Dispatchers.IO) {
+        runCatching { client?.auth()?.tokenRevoke() }
+    }
+
+    fun signOutLocal() {
+        tokens.clear()
+        synchronized(this) { client = null }
+        _signedIn.value = false
+    }
+
+    private companion object {
+        val APP_KEY: String = BuildConfig.DROPBOX_APP_KEY
+        val SCOPES = listOf("account_info.read", "files.metadata.read", "files.content.read")
+    }
+}

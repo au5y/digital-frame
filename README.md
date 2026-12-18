@@ -1,0 +1,78 @@
+# Picture Frame
+
+Android tablet app that plays a Dropbox folder as a digital picture frame. Kotlin and Jetpack Compose, minSdk 29.
+
+## 1. Create the Dropbox app (one time)
+1. Go to dropbox.com/developers/apps and click **Create app**
+2. Choose **Scoped access**, then **Full Dropbox**, then pick a name
+3. On the **Permissions** tab, enable these scopes and click Submit:
+   - `account_info.read`
+   - `files.metadata.read`
+   - `files.content.read`
+4. On the **Settings** tab, copy the **App key**. You don't need the app secret.
+
+## 2. Build
+Prerequisites: Android Studio, or JDK 17+ and the Android SDK (platform 37.1).
+
+Create `local.properties` in the project root:
+```
+sdk.dir=/path/to/Android/sdk
+DROPBOX_APP_KEY=your_app_key
+```
+
+```bash
+./gradlew assembleRelease
+```
+
+The APK is written to `app/build/outputs/apk/release/app-release.apk`. It is signed with the debug key, which is fine for sideloading.
+
+## 3. Install
+```bash
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+You can also copy the APK to the tablet and open it there. This requires allowing installs from unknown sources.
+
+## 4. Tablet setup
+- **App permissions:** in the app, open Settings > Permissions and allow each of:
+  - Display over other apps
+  - Unrestricted battery
+  - Exact alarms
+- **Screen lock:** set to None or Swipe, so the frame can show itself after waking
+- **Screen timeout:** 1 to 2 minutes. The frame keeps the screen on while it plays; at night it relies on this timeout to turn the screen off.
+- **"Turn screen on":** on Android 14+, if Settings > Apps > Special app access lists this, allow it for Picture Frame
+
+## Usage
+- Tap: pause or resume, and show the controls for 5 seconds
+- Controls:
+  - Previous
+  - Play/Pause
+  - Skip
+  - Hide photo
+  - Settings (top right)
+- Swipe left or right: next or previous slide
+- During off-hours, tap the black screen to see the wake time or wake it now
+
+## Privacy and storage
+- Photos are fetched as screen-sized JPEG thumbnails into RAM, with an LRU cache of about 5–10 images
+- Videos stream from Dropbox temporary links with no disk cache
+- Offline Mode (off by default) saves the folder to app-private storage. Turning it off deletes those files.
+- The refresh token is encrypted with an Android Keystore key
+- Backup and device transfer are disabled
+
+## Layout
+```
+app/src/main/java/com/pictureframe/
+  data/auth        OAuth PKCE sign-in, encrypted token storage
+  data/dropbox     Dropbox API calls, models
+  data/media       Library build (Live Photo pairing), playlist, EXIF/geocoding
+  data/offline     Opt-in offline copies
+  data/settings    DataStore-backed settings
+  image            In-memory loader, blurred backdrop
+  schedule         On/off hours, wake alarm, boot receiver
+  ui/              Compose screens and view models
+```
+
+## Tests
+```bash
+./gradlew testDebugUnitTest
+```

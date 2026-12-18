@@ -1,0 +1,3 @@
+# Copy to local.properties (git-ignored)
+sdk.dir=/path/to/Android/sdk
+DROPBOX_APP_KEY=your_app_key_here
