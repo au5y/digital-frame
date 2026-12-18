@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
@@ -33,14 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pictureframe.data.auth.Provider
 import com.pictureframe.ui.AppViewModel
 import com.pictureframe.ui.Route
+import com.pictureframe.ui.theme.FrameIcons
 
 /** First screen: choose where the photos come from. Also reached from the frame's Home button. */
 @Composable
@@ -77,8 +79,8 @@ fun HomeScreen(vm: AppViewModel, hasFolder: Boolean) {
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 SourceCard(
                     name = "Dropbox",
-                    letter = "D",
-                    color = Color(0xFF0061FE),
+                    logo = FrameIcons.Dropbox,
+                    color = Color(0xFF0061FF),
                     configured = vm.dropboxConfigured,
                     signedIn = dropboxIn,
                     active = signedIn && provider == Provider.DROPBOX,
@@ -86,7 +88,7 @@ fun HomeScreen(vm: AppViewModel, hasFolder: Boolean) {
                 ) { vm.chooseSource(Provider.DROPBOX, activity, oneDriveLogin) }
                 SourceCard(
                     name = "OneDrive",
-                    letter = "O",
+                    logo = FrameIcons.OneDrive,
                     color = Color(0xFF0078D4),
                     configured = vm.oneDriveConfigured,
                     signedIn = oneDriveIn,
@@ -109,7 +111,7 @@ fun HomeScreen(vm: AppViewModel, hasFolder: Boolean) {
 @Composable
 private fun SourceCard(
     name: String,
-    letter: String,
+    logo: ImageVector,
     color: Color,
     configured: Boolean,
     signedIn: Boolean,
@@ -123,14 +125,18 @@ private fun SourceCard(
         modifier = Modifier.width(280.dp).fillMaxHeight(),
     ) {
         Column(
-            Modifier.padding(28.dp),
+            Modifier.fillMaxWidth().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(72.dp).clip(CircleShape).background(if (configured) color else Color.Gray),
+                Modifier.size(80.dp).clip(CircleShape).background(Color.White),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(letter, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Icon(
+                    logo, contentDescription = null,
+                    tint = if (configured) color else Color.Gray,
+                    modifier = Modifier.size(48.dp),
+                )
             }
             Spacer(Modifier.height(16.dp))
             Text(name, style = MaterialTheme.typography.headlineSmall)
