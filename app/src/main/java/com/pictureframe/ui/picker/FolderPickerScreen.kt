@@ -15,6 +15,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import com.pictureframe.data.dropbox.RemoteFile
+import com.pictureframe.data.dropbox.MediaKind
+import com.pictureframe.container
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.produceState
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -78,6 +94,7 @@ fun FolderPickerScreen(
         onQueryChange = vm::setQuery,
         onChoose = { onChoose(state.path, state.display.ifEmpty { "Dropbox" }, includeSub) },
         onClose = onClose,
+        thumbnail = LocalContext.current.container.previews::load,
     )
 }
 
@@ -97,6 +114,7 @@ fun FolderPickerContent(
     onOpenSearch: () -> Unit = {},
     onCloseSearch: () -> Unit = {},
     onQueryChange: (String) -> Unit = {},
+    thumbnail: suspend (path: String) -> ImageBitmap? = { null },
 ) {
     val search = state.search
     Scaffold(
@@ -163,6 +181,7 @@ fun FolderPickerContent(
         Box(Modifier.fillMaxSize().padding(padding)) {
             // Read once: the lazy list below may run after state has changed.
             val folders = state.listing?.folders.orEmpty()
+            val media = state.listing?.media.orEmpty()
             if (search != null && search.query.isNotBlank()) {
                 SearchResults(search, onOpen)
                 return@Box
@@ -177,12 +196,19 @@ fun FolderPickerContent(
                     Text(state.error ?: "", color = MaterialTheme.colorScheme.error)
                     Button(onClick = onRetry) { Text("Retry") }
                 }
-                folders.isEmpty() -> Text(
-                    "No subfolders",
-                    Modifier.align(Alignment.Center),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
                 else -> LazyColumn(Modifier.fillMaxSize()) {
+                    if (media.isNotEmpty()) {
+                        item(key = "previews") { PreviewStrip(media, thumbnail) }
+                    }
+                    if (folders.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                "No subfolders",
+                                Modifier.fillMaxWidth().padding(24.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
                     items(folders, key = { it.path }) { folder ->
                         ListItem(
                             modifier = Modifier.clickable { onOpen(folder.path, folder.display) },
@@ -239,6 +265,59 @@ private fun SearchResults(search: SearchState, onOpen: (path: String, display: S
                     HorizontalDivider()
                 }
             }
+        }
+    }
+}
+
+private const val MAX_PREVIEWS = 60
+
+/** Horizontal row of thumbnails for the photos and videos directly in this folder. */
+@Composable
+private fun PreviewStrip(media: List<RemoteFile>, thumbnail: suspend (String) -> ImageBitmap?) {
+    Column(Modifier.padding(top = 12.dp, bottom = 8.dp)) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(media.take(MAX_PREVIEWS), key = { it.path }) { file -> PreviewTile(file, thumbnail) }
+            if (media.size > MAX_PREVIEWS) {
+                item(key = "more") {
+                    Box(
+                        Modifier.size(PREVIEW_SIZE).clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("+${media.size - MAX_PREVIEWS}", style = MaterialTheme.typography.titleMedium) }
+                }
+            }
+        }
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+    }
+}
+
+private val PREVIEW_SIZE = 128.dp
+
+@Composable
+private fun PreviewTile(file: RemoteFile, thumbnail: suspend (String) -> ImageBitmap?) {
+    val image by produceState<ImageBitmap?>(null, file.path) { value = thumbnail(file.path) }
+    Box(
+        Modifier.size(PREVIEW_SIZE).clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        image?.let {
+            Image(
+                bitmap = it,
+                contentDescription = "Preview ${file.name}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (file.kind == MediaKind.VIDEO) {
+            Icon(
+                Icons.Filled.PlayArrow, contentDescription = "Video",
+                tint = Color.White,
+                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
+            )
         }
     }
 }

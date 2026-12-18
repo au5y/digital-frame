@@ -19,7 +19,13 @@ object MediaTypes {
 
 data class FolderEntry(val name: String, val path: String, val display: String)
 
-data class FolderListing(val folders: List<FolderEntry>, val imageCount: Int, val videoCount: Int)
+data class FolderListing(
+    val folders: List<FolderEntry>,
+    val imageCount: Int,
+    val videoCount: Int,
+    /** Photos and videos directly in this folder, newest first (for previews). */
+    val media: List<RemoteFile> = emptyList(),
+)
 
 /** A media file as listed by Dropbox. */
 data class RemoteFile(

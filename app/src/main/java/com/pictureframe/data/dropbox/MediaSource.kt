@@ -10,6 +10,8 @@ interface MediaSource {
     suspend fun listMedia(path: String, recursive: Boolean): Snapshot
     suspend fun changes(cursor: String): Changes
     suspend fun thumbnail(path: String, large: Boolean): Pair<ByteArray, PhotoMeta?>
+    /** Small (256px) JPEG for folder previews. */
+    suspend fun previewThumbnail(path: String): ByteArray
     suspend fun download(path: String): ByteArray
     suspend fun head(path: String, length: Long): ByteArray
     suspend fun downloadTo(path: String, target: File)

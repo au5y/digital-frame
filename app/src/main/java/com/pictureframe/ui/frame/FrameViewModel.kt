@@ -45,6 +45,8 @@ data class FrameUiState(
     val loading: Boolean = true,
     val empty: Boolean = false,
     val error: String? = null,
+    /** Why the last photo or video failed to load, shown when nothing can be displayed. */
+    val loadError: String? = null,
     val sleeping: Boolean = false,
     val wakeAt: LocalDateTime? = null,
     val itemCount: Int = 0,
@@ -317,14 +319,16 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
         showJob?.cancel()
         advanceJob?.cancel()
         showJob = viewModelScope.launch {
+            var failure: Exception? = null
             val image = try {
                 c.images.load(item)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                failure = e
                 null
             }
-            if (image == null && item.kind == MediaKind.IMAGE) return@launch onFailure()
+            if (image == null && item.kind == MediaKind.IMAGE) return@launch onFailure(item, failure)
 
             val videoPath = if (item.kind == MediaKind.VIDEO) item.path else item.motionPath
             val uri = videoPath?.let { path ->
@@ -333,23 +337,26 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    failure = e
                     null
                 }
             }
-            if (item.kind == MediaKind.VIDEO && uri == null) return@launch onFailure()
+            if (item.kind == MediaKind.VIDEO && uri == null) return@launch onFailure(item, failure)
 
             failures = 0
             val slide = Slide(++serial, item, image, uri)
-            _state.update { it.copy(slide = slide, info = null, loading = false) }
+            _state.update { it.copy(slide = slide, info = null, loading = false, loadError = null) }
             scheduleAdvance(slide)
             loadInfo(slide)
             prefetch()
         }
     }
 
-    private fun onFailure() {
+    private fun onFailure(item: MediaItem, error: Exception?) {
         failures++
-        _state.update { it.copy(offline = true, loading = false) }
+        val message = "${item.name}: ${describe(error)}"
+        android.util.Log.w("PictureFrame", "Load failed: $message", error)
+        _state.update { it.copy(offline = true, loading = false, loadError = message) }
         advanceJob?.cancel()
         advanceJob = viewModelScope.launch {
             delay(if (failures >= playlist.size.coerceAtLeast(1)) 30_000 else 1_500)
@@ -424,6 +431,15 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
             val slide = _state.value.slide
             if (slide != null) scheduleAdvance(slide) else if (playlist.size > 0) next()
         }
+    }
+
+    private fun describe(e: Exception?): String = when (e) {
+        null -> "unknown error"
+        is com.dropbox.core.DbxException -> buildString {
+            append(e.javaClass.simpleName)
+            e.message?.takeIf { it.isNotBlank() }?.let { append(": ").append(it.take(300)) }
+        }
+        else -> "${e.javaClass.simpleName}: ${e.message.orEmpty().take(300)}"
     }
 
     private fun isRunning() = active && !_state.value.paused && !_state.value.sleeping

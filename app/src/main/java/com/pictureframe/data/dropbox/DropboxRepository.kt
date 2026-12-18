@@ -46,22 +46,25 @@ class DropboxRepository(private val auth: DropboxAuth) : MediaSource {
     /** Direct children of [path] ("" is the Dropbox root). */
     override suspend fun listFolder(path: String): FolderListing = call { c ->
         val folders = mutableListOf<FolderEntry>()
+        val media = mutableListOf<RemoteFile>()
         var images = 0
         var videos = 0
         var r = c.files().listFolder(path)
         while (true) {
             for (m in r.entries) when (m) {
                 is FolderMetadata -> folders += FolderEntry(m.name, m.pathLower ?: continue, m.pathDisplay ?: m.name)
-                is FileMetadata -> when (MediaTypes.kindOf(m.name)) {
-                    MediaKind.IMAGE -> images++
-                    MediaKind.VIDEO -> videos++
-                    null -> Unit
+                is FileMetadata -> m.toRemote()?.let { file ->
+                    media += file
+                    if (file.kind == MediaKind.IMAGE) images++ else videos++
                 }
             }
             if (!r.hasMore) break
             r = c.files().listFolderContinue(r.cursor)
         }
-        FolderListing(folders.sortedBy { it.name.lowercase() }, images, videos)
+        FolderListing(
+            folders.sortedBy { it.name.lowercase() }, images, videos,
+            media.sortedByDescending { it.modified },
+        )
     }
 
     /** Folders whose name matches [query], anywhere under [under] ("" = all of Dropbox). */
@@ -114,6 +117,16 @@ class DropboxRepository(private val auth: DropboxAuth) : MediaSource {
             .withQuality(ThumbnailQuality.QUALITY_90)
             .start()
             .use { d -> d.inputStream.readBytes() to d.result.fileMetadata?.photoMeta() }
+    }
+
+    override suspend fun previewThumbnail(path: String): ByteArray = call { c ->
+        c.files().getThumbnailV2Builder(PathOrLink.path(path))
+            .withFormat(ThumbnailFormat.JPEG)
+            .withSize(ThumbnailSize.W256H256)
+            .withMode(ThumbnailMode.FITONE_BESTFIT)
+            .withQuality(ThumbnailQuality.QUALITY_80)
+            .start()
+            .use { it.inputStream.readBytes() }
     }
 
     /** Whole file into memory. */

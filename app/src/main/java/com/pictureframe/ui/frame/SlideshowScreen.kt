@@ -102,6 +102,11 @@ fun SlideshowScreen(
                 "No photos or videos in this folder",
                 action = "Change folder" to onChangeFolder,
             )
+            state.slide == null && state.loadError != null -> CenterMessage(
+                "Can't load photos",
+                detail = state.loadError,
+                action = "Settings" to onOpenSettings,
+            )
             state.slide == null && state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             state.slide == null && state.error != null -> CenterMessage(
                 "Can't reach Dropbox. Retrying…",
@@ -230,13 +235,21 @@ private fun RoundButton(icon: ImageVector, label: String, modifier: Modifier, on
 }
 
 @Composable
-private fun CenterMessage(text: String, action: Pair<String, () -> Unit>) {
+private fun CenterMessage(text: String, action: Pair<String, () -> Unit>, detail: String? = null) {
     Column(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().padding(48.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(text, color = Color.White, style = MaterialTheme.typography.titleLarge)
+        detail?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                it, color = Color.White.copy(alpha = 0.7f),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Button(onClick = action.second) { Text(action.first) }
     }

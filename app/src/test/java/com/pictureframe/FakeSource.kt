@@ -16,7 +16,10 @@ import java.io.File
 import java.time.LocalDate
 
 /** In-memory stand-in for Dropbox. */
-class FakeSource(private val videos: Boolean = false) : MediaSource {
+class FakeSource(
+    private val videos: Boolean = false,
+    private val failDownloads: Boolean = false,
+) : MediaSource {
     val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
     private val folders = mapOf(
@@ -38,7 +41,7 @@ class FakeSource(private val videos: Boolean = false) : MediaSource {
 
     override suspend fun listFolder(path: String): FolderListing {
         calls += "listFolder $path"
-        return FolderListing(folders[path] ?: error("no folder $path"), 4, if (videos) 1 else 0)
+        return FolderListing(folders[path] ?: error("no folder $path"), 4, if (videos) 1 else 0, files(path))
     }
 
     override suspend fun searchFolders(query: String, under: String): List<FolderEntry> {
@@ -57,6 +60,7 @@ class FakeSource(private val videos: Boolean = false) : MediaSource {
 
     override suspend fun thumbnail(path: String, large: Boolean): Pair<ByteArray, PhotoMeta?> {
         calls += "thumbnail $path"
+        if (failDownloads) throw java.io.IOException("missing_scope: files.content.read")
         val bmp = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
         Canvas(bmp).drawColor(Color.rgb(path.hashCode() and 0xFF, 120, 200))
         val out = ByteArrayOutputStream()
@@ -64,7 +68,14 @@ class FakeSource(private val videos: Boolean = false) : MediaSource {
         return out.toByteArray() to PhotoMeta(LocalDate.of(2024, 7, 4), 40.7, -74.0)
     }
 
-    override suspend fun download(path: String) = thumbnail(path, false).first
+    override suspend fun previewThumbnail(path: String): ByteArray {
+        calls += "preview $path"
+        return thumbnail(path, false).first
+    }
+
+    override suspend fun download(path: String) = thumbnail(path, false).first.also {
+        if (failDownloads) throw java.io.IOException("missing_scope: files.content.read")
+    }
     override suspend fun head(path: String, length: Long) = ByteArray(0)
     override suspend fun downloadTo(path: String, target: File) = target.writeBytes(ByteArray(10))
     override suspend fun temporaryLink(path: String) = "https://example.invalid/$path"

@@ -1,6 +1,8 @@
 package com.pictureframe
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.click
@@ -32,9 +34,9 @@ import org.robolectric.annotation.GraphicsMode
 class AppFlowTest {
     private lateinit var source: FakeSource
 
-    private fun signIn(videos: Boolean = false) {
+    private fun signIn(videos: Boolean = false, failDownloads: Boolean = false) {
         val app = ApplicationProvider.getApplicationContext<PictureFrameApp>()
-        source = FakeSource(videos)
+        source = FakeSource(videos, failDownloads)
         val c = AppContainer(app, source)
         testContainer = c
         // DataStore is a process-wide singleton, so settings outlive each Robolectric app.
@@ -49,10 +51,13 @@ class AppFlowTest {
     private fun ComposeUiTest.waitFor(text: String) =
         waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
 
+    /** A full-screen slide (content description is the bare file name, unlike "Preview …"). */
+    private val slide = SemanticsMatcher("slide") { node ->
+        node.config.getOrElseNullable(SemanticsProperties.ContentDescription) { null }.orEmpty().any { it.startsWith("photo") }
+    }
+
     private fun ComposeUiTest.waitForPhoto() =
-        waitUntil(timeoutMillis = 10_000) {
-            onAllNodes(hasContentDescription("photo", substring = true)).fetchSemanticsNodes().isNotEmpty()
-        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(slide).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun pickSubfolderAndPlay() {
         signIn()
@@ -64,7 +69,7 @@ class AppFlowTest {
             waitForPhoto()
 
             // Tap: pause + controls; skip; open settings and come back.
-            onNodeWithContentDescription("photo", substring = true).performTouchInput { click(center) }
+            onAllNodes(slide)[0].performTouchInput { click(center) }
             waitUntil(timeoutMillis = 5_000) { onAllNodes(hasContentDescription("Skip")).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithContentDescription("Skip").performClick()
             waitForPhoto()
@@ -91,10 +96,27 @@ class AppFlowTest {
             waitFor("Family")
             onNodeWithText("Family").performClick()
             waitFor("2024")
+            // Folder previews: photo thumbnails plus a video badge.
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodes(hasContentDescription("Preview photo1.jpg")).fetchSemanticsNodes().isNotEmpty()
+            }
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodes(hasContentDescription("Video")).fetchSemanticsNodes().isNotEmpty()
+            }
             onNodeWithText("Play this folder").performClick()
             waitForPhoto()
             mainClock.advanceTimeBy(5 * 60_000L)
             waitForIdle()
+        }
+    }
+
+    @Test fun failedDownloadsShowTheError() {
+        signIn(failDownloads = true)
+        runAndroidComposeUiTest<MainActivity> {
+            waitFor("Family")
+            onNodeWithText("Play this folder").performClick()
+            waitFor("Can't load photos")
+            onNode(hasText("missing_scope", substring = true)).assertExists()
         }
     }
 
