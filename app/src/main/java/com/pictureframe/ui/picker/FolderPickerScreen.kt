@@ -15,6 +15,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -42,7 +50,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pictureframe.ui.theme.FrameIcons
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FolderPickerScreen(
     hasFolder: Boolean,
@@ -58,18 +65,67 @@ fun FolderPickerScreen(
         if (!vm.up()) onClose()
     }
 
+    FolderPickerContent(
+        state = state,
+        hasFolder = hasFolder,
+        includeSub = includeSub,
+        onIncludeSubChange = { includeSub = it },
+        onOpen = vm::open,
+        onUp = { vm.up() },
+        onRetry = vm::retry,
+        onOpenSearch = vm::openSearch,
+        onCloseSearch = vm::closeSearch,
+        onQueryChange = vm::setQuery,
+        onChoose = { onChoose(state.path, state.display.ifEmpty { "Dropbox" }, includeSub) },
+        onClose = onClose,
+    )
+}
+
+/** Stateless picker UI, driven by [state]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FolderPickerContent(
+    state: PickerState,
+    hasFolder: Boolean,
+    includeSub: Boolean,
+    onIncludeSubChange: (Boolean) -> Unit,
+    onOpen: (path: String, display: String) -> Unit,
+    onUp: () -> Unit,
+    onRetry: () -> Unit,
+    onChoose: () -> Unit,
+    onClose: () -> Unit,
+    onOpenSearch: () -> Unit = {},
+    onCloseSearch: () -> Unit = {},
+    onQueryChange: (String) -> Unit = {},
+) {
+    val search = state.search
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(state.title) },
+                title = {
+                    if (search != null) {
+                        SearchField(search.query, state, onQueryChange)
+                    } else {
+                        Text(state.title)
+                    }
+                },
                 navigationIcon = {
-                    if (!state.isRoot) {
-                        IconButton(onClick = { vm.up() }) {
+                    if (search != null) {
+                        IconButton(onClick = onCloseSearch) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search")
+                        }
+                    } else if (!state.isRoot) {
+                        IconButton(onClick = onUp) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up")
                         }
                     }
                 },
                 actions = {
+                    if (search == null) {
+                        IconButton(onClick = onOpenSearch) {
+                            Icon(Icons.Filled.Search, contentDescription = "Search folders")
+                        }
+                    }
                     if (hasFolder) {
                         IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
                     }
@@ -94,10 +150,10 @@ fun FolderPickerScreen(
                     }
                     Text("Include subfolders")
                     Spacer(Modifier.width(8.dp))
-                    Switch(checked = includeSub, onCheckedChange = { includeSub = it })
+                    Switch(checked = includeSub, onCheckedChange = onIncludeSubChange)
                     Spacer(Modifier.width(24.dp))
                     Button(
-                        onClick = { onChoose(state.path, state.display.ifEmpty { "Dropbox" }, includeSub) },
+                        onClick = onChoose,
                         enabled = !state.loading && state.error == null,
                     ) { Text("Play this folder") }
                 }
@@ -105,6 +161,12 @@ fun FolderPickerScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
+            // Read once: the lazy list below may run after state has changed.
+            val folders = state.listing?.folders.orEmpty()
+            if (search != null && search.query.isNotBlank()) {
+                SearchResults(search, onOpen)
+                return@Box
+            }
             when {
                 state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 state.error != null -> Column(
@@ -113,22 +175,68 @@ fun FolderPickerScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(state.error ?: "", color = MaterialTheme.colorScheme.error)
-                    Button(onClick = vm::retry) { Text("Retry") }
+                    Button(onClick = onRetry) { Text("Retry") }
                 }
-                state.listing?.folders.isNullOrEmpty() -> Text(
+                folders.isEmpty() -> Text(
                     "No subfolders",
                     Modifier.align(Alignment.Center),
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(state.listing!!.folders, key = { it.path }) { folder ->
+                    items(folders, key = { it.path }) { folder ->
                         ListItem(
-                            modifier = Modifier.clickable { vm.open(folder.path, folder.display) },
+                            modifier = Modifier.clickable { onOpen(folder.path, folder.display) },
                             leadingContent = { Icon(FrameIcons.Folder, contentDescription = null) },
                         ) { Text(folder.name) }
                         HorizontalDivider()
                     }
                     item { Spacer(Modifier.height(24.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchField(query: String, state: PickerState, onQueryChange: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        placeholder = { Text(if (state.isRoot) "Search all folders" else "Search in ${state.title}") },
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+        ),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+    )
+}
+
+@Composable
+private fun SearchResults(search: SearchState, onOpen: (path: String, display: String) -> Unit) {
+    val results = search.results
+    Box(Modifier.fillMaxSize()) {
+        when {
+            search.error != null -> Text(
+                search.error, Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.error,
+            )
+            results == null && search.query.trim().length < 2 -> Text(
+                "Type at least 2 letters", Modifier.align(Alignment.Center),
+            )
+            results == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+            results.isEmpty() -> Text("No folders found", Modifier.align(Alignment.Center))
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                items(results, key = { it.path }) { folder ->
+                    ListItem(
+                        modifier = Modifier.clickable { onOpen(folder.path, folder.display) },
+                        leadingContent = { Icon(FrameIcons.Folder, contentDescription = null) },
+                        supportingContent = {
+                            Text(folder.display.substringBeforeLast('/', "").ifEmpty { "/" })
+                        },
+                    ) { Text(folder.name) }
+                    HorizontalDivider()
                 }
             }
         }

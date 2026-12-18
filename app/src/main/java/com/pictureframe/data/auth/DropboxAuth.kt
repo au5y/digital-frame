@@ -57,6 +57,11 @@ class DropboxAuth(private val tokens: TokenStore) {
         runCatching { client?.auth()?.tokenRevoke() }
     }
 
+    @androidx.annotation.VisibleForTesting
+    fun markSignedInForTest() {
+        _signedIn.value = true
+    }
+
     fun signOutLocal() {
         tokens.clear()
         synchronized(this) { client = null }

@@ -6,9 +6,11 @@ import com.dropbox.core.RetryException
 import com.dropbox.core.oauth.DbxOAuthException
 import com.dropbox.core.v2.DbxClientV2
 import com.dropbox.core.v2.files.DeletedMetadata
+import com.dropbox.core.v2.files.FileCategory
 import com.dropbox.core.v2.files.FileMetadata
 import com.dropbox.core.v2.files.FolderMetadata
 import com.dropbox.core.v2.files.PathOrLink
+import com.dropbox.core.v2.files.SearchOptions
 import com.dropbox.core.v2.files.ThumbnailFormat
 import com.dropbox.core.v2.files.ThumbnailMode
 import com.dropbox.core.v2.files.ThumbnailQuality
@@ -20,7 +22,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.ZoneOffset
 
-class DropboxRepository(private val auth: DropboxAuth) {
+class DropboxRepository(private val auth: DropboxAuth) : MediaSource {
 
     private suspend fun <T> call(block: (DbxClientV2) -> T): T = withContext(Dispatchers.IO) {
         var last: DbxException? = null
@@ -39,10 +41,10 @@ class DropboxRepository(private val auth: DropboxAuth) {
         throw last!!
     }
 
-    suspend fun accountName(): String = call { it.users().currentAccount.name.displayName }
+    override suspend fun accountName(): String = call { it.users().currentAccount.name.displayName }
 
     /** Direct children of [path] ("" is the Dropbox root). */
-    suspend fun listFolder(path: String): FolderListing = call { c ->
+    override suspend fun listFolder(path: String): FolderListing = call { c ->
         val folders = mutableListOf<FolderEntry>()
         var images = 0
         var videos = 0
@@ -62,7 +64,20 @@ class DropboxRepository(private val auth: DropboxAuth) {
         FolderListing(folders.sortedBy { it.name.lowercase() }, images, videos)
     }
 
-    suspend fun listMedia(path: String, recursive: Boolean): Snapshot = call { c ->
+    /** Folders whose name matches [query], anywhere under [under] ("" = all of Dropbox). */
+    override suspend fun searchFolders(query: String, under: String): List<FolderEntry> = call { c ->
+        val options = SearchOptions.newBuilder()
+            .withFileCategories(listOf(FileCategory.FOLDER))
+            .withFilenameOnly(true)
+            .withMaxResults(100L)
+            .apply { if (under.isNotEmpty()) withPath(under) }
+            .build()
+        c.files().searchV2Builder(query).withOptions(options).start().matches
+            .mapNotNull { it.metadata?.takeIf { m -> m.isMetadata }?.metadataValue as? FolderMetadata }
+            .mapNotNull { m -> m.pathLower?.let { FolderEntry(m.name, it, m.pathDisplay ?: it) } }
+    }
+
+    override suspend fun listMedia(path: String, recursive: Boolean): Snapshot = call { c ->
         val out = mutableListOf<RemoteFile>()
         var r = c.files().listFolderBuilder(path).withRecursive(recursive).withLimit(2000L).start()
         while (true) {
@@ -74,7 +89,7 @@ class DropboxRepository(private val auth: DropboxAuth) {
     }
 
     /** Throws ListFolderContinueErrorException with isReset when the cursor expired. */
-    suspend fun changes(cursor: String): Changes = call { c ->
+    override suspend fun changes(cursor: String): Changes = call { c ->
         val ups = mutableListOf<RemoteFile>()
         val dels = mutableListOf<String>()
         var r = c.files().listFolderContinue(cursor)
@@ -91,7 +106,7 @@ class DropboxRepository(private val auth: DropboxAuth) {
     }
 
     /** Screen-sized JPEG (works for HEIC and videos) plus media info when Dropbox has it. */
-    suspend fun thumbnail(path: String, large: Boolean): Pair<ByteArray, PhotoMeta?> = call { c ->
+    override suspend fun thumbnail(path: String, large: Boolean): Pair<ByteArray, PhotoMeta?> = call { c ->
         c.files().getThumbnailV2Builder(PathOrLink.path(path))
             .withFormat(ThumbnailFormat.JPEG)
             .withSize(if (large) ThumbnailSize.W3200H2400 else ThumbnailSize.W2048H1536)
@@ -102,20 +117,20 @@ class DropboxRepository(private val auth: DropboxAuth) {
     }
 
     /** Whole file into memory. */
-    suspend fun download(path: String): ByteArray = call { c ->
+    override suspend fun download(path: String): ByteArray = call { c ->
         c.files().download(path).use { it.inputStream.readBytes() }
     }
 
     /** First [length] bytes, enough for EXIF in most photos. */
-    suspend fun head(path: String, length: Long): ByteArray = call { c ->
+    override suspend fun head(path: String, length: Long): ByteArray = call { c ->
         c.files().downloadBuilder(path).range(0, length).start().use { it.inputStream.readBytes() }
     }
 
-    suspend fun downloadTo(path: String, target: File) = call { c ->
-        c.files().download(path).use { d -> target.outputStream().use { d.inputStream.copyTo(it) } }
+    override suspend fun downloadTo(path: String, target: File) {
+        call { c -> c.files().download(path).use { d -> target.outputStream().use { d.inputStream.copyTo(it) } } }
     }
 
-    suspend fun temporaryLink(path: String): String = call { it.files().getTemporaryLink(path).link }
+    override suspend fun temporaryLink(path: String): String = call { it.files().getTemporaryLink(path).link }
 
     private fun FileMetadata.toRemote(): RemoteFile? {
         val kind = MediaTypes.kindOf(name) ?: return null

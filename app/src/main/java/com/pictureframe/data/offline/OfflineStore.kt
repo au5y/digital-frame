@@ -1,7 +1,7 @@
 package com.pictureframe.data.offline
 
 import android.content.Context
-import com.pictureframe.data.dropbox.DropboxRepository
+import com.pictureframe.data.dropbox.MediaSource
 import com.pictureframe.data.dropbox.MediaKind
 import com.pictureframe.data.dropbox.PhotoMeta
 import com.pictureframe.data.media.ExifReader
@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class OfflineStore(
     private val context: Context,
-    private val dropbox: DropboxRepository,
+    private val dropbox: MediaSource,
     private val scope: CoroutineScope,
 ) {
     data class Progress(val running: Boolean = false, val done: Int = 0, val total: Int = 0, val failed: Int = 0)

@@ -5,7 +5,7 @@ import android.location.Address
 import android.location.Geocoder
 import android.os.Build
 import android.util.LruCache
-import com.pictureframe.data.dropbox.DropboxRepository
+import com.pictureframe.data.dropbox.MediaSource
 import com.pictureframe.data.dropbox.MediaKind
 import com.pictureframe.data.dropbox.MediaTypes
 import com.pictureframe.data.dropbox.PhotoMeta
@@ -19,7 +19,7 @@ import kotlin.coroutines.resume
 data class PhotoInfo(val takenDate: LocalDate?, val place: String?)
 
 /** Resolves capture date and place name for the overlay. Results live in memory only. */
-class MetadataResolver(private val context: Context, private val dropbox: DropboxRepository) {
+class MetadataResolver(private val context: Context, private val dropbox: MediaSource) {
 
     private val metaCache = LruCache<String, PhotoMeta>(1000)
     private val noMeta = HashSet<String>()

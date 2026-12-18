@@ -2,6 +2,7 @@ package com.pictureframe
 
 import android.app.Application
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -11,6 +12,7 @@ class PictureFrameApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         container = AppContainer(this)
         container.appScope.launch {
             container.settings.flow
@@ -20,5 +22,9 @@ class PictureFrameApp : Application() {
     }
 }
 
+/** Tests set this to run the app against a fake Dropbox. */
+@VisibleForTesting
+var testContainer: AppContainer? = null
+
 val Context.container: AppContainer
-    get() = (applicationContext as PictureFrameApp).container
+    get() = testContainer ?: (applicationContext as PictureFrameApp).container

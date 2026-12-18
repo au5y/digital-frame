@@ -4,6 +4,7 @@ import android.app.Application
 import com.pictureframe.data.auth.DropboxAuth
 import com.pictureframe.data.auth.TokenStore
 import com.pictureframe.data.dropbox.DropboxRepository
+import com.pictureframe.data.dropbox.MediaSource
 import com.pictureframe.data.media.MetadataResolver
 import com.pictureframe.data.offline.OfflineStore
 import com.pictureframe.data.settings.SettingsRepository
@@ -14,11 +15,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /** Manual dependency container; one instance per process. */
-class AppContainer(app: Application) {
+class AppContainer(app: Application, source: MediaSource? = null) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsRepository(app)
     val auth = DropboxAuth(TokenStore(app))
-    val dropbox = DropboxRepository(auth)
+    val dropbox: MediaSource = source ?: DropboxRepository(auth)
     val offline = OfflineStore(app, dropbox, appScope)
     val images = FrameImageLoader(app, dropbox, offline, appScope)
     val metadata = MetadataResolver(app, dropbox)

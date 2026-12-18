@@ -63,6 +63,7 @@ fun AppRoot(appVm: AppViewModel, frameVm: FrameViewModel) {
                 onChangeFolder = { appVm.navigate(Route.PICKER) },
             )
         }
+        CrashDialog()
     }
 }
 

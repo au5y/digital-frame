@@ -1,0 +1,114 @@
+package com.pictureframe
+
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.runAndroidComposeUiTest
+import androidx.test.core.app.ApplicationProvider
+import org.junit.After
+import org.junit.Assert.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Runs the real MainActivity, screens and view models on Robolectric (a JVM Android runtime),
+ * with only Dropbox replaced by [FakeSource].
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w1280dp-h800dp-land")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AppFlowTest {
+    private lateinit var source: FakeSource
+
+    private fun signIn(videos: Boolean = false) {
+        val app = ApplicationProvider.getApplicationContext<PictureFrameApp>()
+        source = FakeSource(videos)
+        val c = AppContainer(app, source)
+        testContainer = c
+        // DataStore is a process-wide singleton, so settings outlive each Robolectric app.
+        runBlocking { c.settings.reset() }
+        c.auth.markSignedInForTest()
+    }
+
+    @After fun tearDown() {
+        testContainer = null
+    }
+
+    private fun ComposeUiTest.waitFor(text: String) =
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun ComposeUiTest.waitForPhoto() =
+        waitUntil(timeoutMillis = 10_000) {
+            onAllNodes(hasContentDescription("photo", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+
+    @Test fun pickSubfolderAndPlay() {
+        signIn()
+        runAndroidComposeUiTest<MainActivity> {
+            waitFor("Family")
+            onNodeWithText("Family").performClick()
+            waitFor("2024")
+            onNodeWithText("Play this folder").performClick()
+            waitForPhoto()
+
+            // Tap: pause + controls; skip; open settings and come back.
+            onNodeWithContentDescription("photo", substring = true).performTouchInput { click(center) }
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasContentDescription("Skip")).fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithContentDescription("Skip").performClick()
+            waitForPhoto()
+            onNodeWithContentDescription("Settings").performClick()
+            waitFor("Hidden photos")
+            onNodeWithContentDescription("Back to frame").performClick()
+            waitForPhoto()
+        }
+        assertTrue(source.calls.toString(), source.calls.any { it.startsWith("listMedia /family recursive=false") })
+    }
+
+    @Test fun playRootFolder() {
+        signIn()
+        runAndroidComposeUiTest<MainActivity> {
+            waitFor("Family")
+            onNodeWithText("Play this folder").performClick()
+            waitForPhoto()
+        }
+    }
+
+    @Test fun playFolderWithVideo() {
+        signIn(videos = true)
+        runAndroidComposeUiTest<MainActivity> {
+            waitFor("Family")
+            onNodeWithText("Family").performClick()
+            waitFor("2024")
+            onNodeWithText("Play this folder").performClick()
+            waitForPhoto()
+            mainClock.advanceTimeBy(5 * 60_000L)
+            waitForIdle()
+        }
+    }
+
+    @Test fun searchFolders() {
+        signIn()
+        runAndroidComposeUiTest<MainActivity> {
+            waitFor("Family")
+            onNodeWithContentDescription("Search folders").performClick()
+            onNode(hasText("Search all folders")).performTextInput("20")
+            waitFor("2024")
+            onNodeWithText("2024").performClick()
+            waitFor("No subfolders") // inside /Family/2024
+        }
+        assertTrue(source.calls.toString(), source.calls.contains("search 20 in ''"))
+        assertTrue(source.calls.toString(), source.calls.contains("listFolder /family/2024"))
+    }
+}

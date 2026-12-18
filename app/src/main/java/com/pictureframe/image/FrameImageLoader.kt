@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.exifinterface.media.ExifInterface
 import com.dropbox.core.v2.files.ThumbnailV2ErrorException
-import com.pictureframe.data.dropbox.DropboxRepository
+import com.pictureframe.data.dropbox.MediaSource
 import com.pictureframe.data.dropbox.MediaKind
 import com.pictureframe.data.dropbox.PhotoMeta
 import com.pictureframe.data.media.MediaItem
@@ -36,7 +36,7 @@ class LoadedImage(
  */
 class FrameImageLoader(
     private val context: Context,
-    private val dropbox: DropboxRepository,
+    private val dropbox: MediaSource,
     private val offline: OfflineStore,
     private val scope: CoroutineScope,
 ) {
@@ -76,7 +76,15 @@ class FrameImageLoader(
                 } else throw e
             }
         }
-        return withContext(Dispatchers.Default) { decode(bytes, meta) }
+        return withContext(Dispatchers.Default) {
+            try {
+                decode(bytes, meta)
+            } catch (e: OutOfMemoryError) {
+                // Skip the slide instead of crashing the frame.
+                cache.evictAll()
+                throw IOException("Image too large to display", e)
+            }
+        }
     }
 
     private fun decode(bytes: ByteArray, meta: PhotoMeta?): LoadedImage {

@@ -50,6 +50,8 @@ You can also copy the APK to the tablet and open it there. This requires allowin
   - Hide photo
   - Settings (top right)
 - Swipe left or right: next or previous slide
+- Folder picker: the search icon finds folders by name inside the current folder (or all of Dropbox from the top level)
+- If the app crashes, the next launch shows the error with a "Copy and close" button
 - During off-hours, tap the black screen to see the wake time or wake it now
 
 ## Privacy and storage
@@ -89,3 +91,4 @@ git push origin v1.0.1
 ```bash
 ./gradlew testDebugUnitTest
 ```
+Includes Robolectric tests that run the real `MainActivity`, screens and view models on the JVM against a fake Dropbox (`app/src/test/.../FakeSource.kt`): pick a folder, play, skip, settings, videos, and folder search. Robolectric downloads Android framework jars from Maven Central on first run.
