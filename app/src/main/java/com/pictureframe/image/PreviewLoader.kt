@@ -14,6 +14,8 @@ class PreviewLoader(private val source: MediaSource) {
     private val cache = LruCache<String, ImageBitmap>(300)
     private val limit = Semaphore(4)
 
+    fun clear() = cache.evictAll()
+
     suspend fun load(path: String): ImageBitmap? {
         cache.get(path)?.let { return it }
         return try {

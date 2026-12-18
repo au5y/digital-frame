@@ -60,6 +60,7 @@ import com.pictureframe.data.settings.DatePreset
 import com.pictureframe.data.settings.FrameSettings
 import com.pictureframe.data.settings.OverlayPosition
 import com.pictureframe.data.settings.OverlaySize
+import com.pictureframe.data.settings.PhotoDisplay
 import com.pictureframe.data.settings.SlideOrder
 import com.pictureframe.schedule.Schedule
 import com.pictureframe.ui.AppViewModel
@@ -69,7 +70,7 @@ import kotlin.math.roundToInt
 
 private val INTERVALS = listOf(5, 10, 15, 20, 30, 45, 60, 120, 300, 600, 900, 1800, 3600)
 private val POLLS = listOf(5, 10, 15, 30, 60, 120, 360)
-private val VIDEO_LENGTHS = listOf(15, 30, 60, 120, 300, 0) // 0 = whole video, shown last
+private val VIDEO_LENGTHS = listOf(10, 30, 45, 60, 120, 300, 0) // 0 = whole video
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,7 +108,10 @@ fun SettingsScreen(vm: AppViewModel, frameVm: FrameViewModel, s: FrameSettings) 
             // Account
             Section("Account")
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(account ?: "Dropbox", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.weight(1f)) {
+                    Text(vm.serviceName, style = MaterialTheme.typography.bodyLarge)
+                    account?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
                 OutlinedButton(onClick = { confirmSignOut = true }) { Text("Sign out") }
             }
 
@@ -131,11 +135,10 @@ fun SettingsScreen(vm: AppViewModel, frameVm: FrameViewModel, s: FrameSettings) 
             SwitchRow("Play videos", s.playVideos) { v -> vm.update { it.copy(playVideos = v) } }
             SwitchRow("Mute videos", s.muteVideos) { v -> vm.update { it.copy(muteVideos = v) } }
             if (s.playVideos) {
-                StepSlider(
-                    "Video length", VIDEO_LENGTHS, s.maxVideoSeconds,
-                    { if (it == 0) "Whole video" else "Up to ${formatSeconds(it)}" },
-                    indexOf = { v -> VIDEO_LENGTHS.indexOf(v).takeIf { it >= 0 } ?: VIDEO_LENGTHS.lastIndex },
-                ) { v -> vm.update { it.copy(maxVideoSeconds = v) } }
+                val videoLength = s.maxVideoSeconds.takeIf { it in VIDEO_LENGTHS } ?: 0
+                Chips("Video length", VIDEO_LENGTHS, videoLength, { if (it == 0) "Whole video" else formatSeconds(it) }) { v ->
+                    vm.update { it.copy(maxVideoSeconds = v) }
+                }
             }
 
             // Overlay
@@ -160,6 +163,19 @@ fun SettingsScreen(vm: AppViewModel, frameVm: FrameViewModel, s: FrameSettings) 
 
             // Display
             Section("Display")
+            Chips("Photo display", PhotoDisplay.entries, s.photoDisplay, { it.label }) { v ->
+                vm.update { it.copy(photoDisplay = v) }
+            }
+            Text(
+                s.photoDisplay.description,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            SwitchRow(
+                "Blurred background",
+                s.blurBackground,
+                subtitle = "Fill empty space around photos and videos with a blurred copy",
+            ) { v -> vm.update { it.copy(blurBackground = v) } }
             SwitchRow("Use system brightness", s.brightness < 0f) { v ->
                 vm.update { it.copy(brightness = if (v) -1f else 0.7f) }
             }
@@ -241,7 +257,7 @@ fun SettingsScreen(vm: AppViewModel, frameVm: FrameViewModel, s: FrameSettings) 
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
             title = { Text("Sign out?") },
-            text = { Text("This disconnects Dropbox and deletes all settings and offline copies on this tablet.") },
+            text = { Text("This disconnects ${vm.serviceName} and deletes all settings and offline copies on this tablet.") },
             confirmButton = {
                 TextButton(onClick = { confirmSignOut = false; vm.signOut() }) { Text("Sign out") }
             },
@@ -405,6 +421,7 @@ private fun TimeDialog(initialMinutes: Int, is24h: Boolean, onDismiss: () -> Uni
 
 private fun formatSeconds(s: Int): String = when {
     s < 60 -> "$s sec"
+    s % 60 != 0 && s < 3600 -> "${s / 60} min ${s % 60} sec"
     s < 3600 -> "${s / 60} min"
     else -> "${s / 3600} hr"
 }

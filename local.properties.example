@@ -1,3 +1,5 @@
 # Copy to local.properties (git-ignored)
 sdk.dir=/path/to/Android/sdk
 DROPBOX_APP_KEY=your_app_key_here
+# Optional, enables OneDrive
+ONEDRIVE_CLIENT_ID=your_azure_client_id_here

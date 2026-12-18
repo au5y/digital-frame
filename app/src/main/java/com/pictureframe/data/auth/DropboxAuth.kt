@@ -12,18 +12,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-class NotSignedInException : Exception("Not signed in to Dropbox")
+class NotSignedInException(service: String = "Dropbox") : Exception("Not signed in to $service")
 
 /** OAuth 2 PKCE sign-in (no app secret on the device) and a lazily-built Dropbox client. */
-class DropboxAuth(private val tokens: TokenStore) {
+class DropboxAuth(private val tokens: TokenStore) : CloudAuth {
 
     val requestConfig: DbxRequestConfig =
         DbxRequestConfig.newBuilder("PictureFrame/${BuildConfig.VERSION_NAME}").build()
 
     private val _signedIn = MutableStateFlow(tokens.load() != null)
-    val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
+    override val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
 
-    val isConfigured: Boolean get() = APP_KEY.isNotBlank()
+    override val isConfigured: Boolean get() = APP_KEY.isNotBlank()
 
     @Volatile private var client: DbxClientV2? = null
     private var token: String? = null
@@ -69,16 +69,17 @@ class DropboxAuth(private val tokens: TokenStore) {
         return result.accessToken
     }
 
-    suspend fun revoke() = withContext(Dispatchers.IO) {
+    override suspend fun revoke(): Unit = withContext(Dispatchers.IO) {
         runCatching { client?.auth()?.tokenRevoke() }
+        Unit
     }
 
     @androidx.annotation.VisibleForTesting
-    fun markSignedInForTest() {
+    override fun markSignedInForTest() {
         _signedIn.value = true
     }
 
-    fun signOutLocal() {
+    override fun signOutLocal() {
         tokens.clear()
         synchronized(this) {
             client = null

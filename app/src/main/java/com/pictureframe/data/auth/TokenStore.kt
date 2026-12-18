@@ -12,11 +12,15 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Stores the Dropbox refresh token encrypted with an AES key held in the Android Keystore.
- * Access tokens are never persisted; the SDK mints them in memory from the refresh token.
+ * Stores a refresh token encrypted with an AES key held in the Android Keystore.
+ * Access tokens are never persisted; they are minted in memory from the refresh token.
  */
-class TokenStore(context: Context) {
-    private val prefs = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+class TokenStore(
+    context: Context,
+    prefsName: String = "auth",
+    private val alias: String = "dropbox_refresh_token",
+) {
+    private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     fun save(refreshToken: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -40,10 +44,10 @@ class TokenStore(context: Context) {
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         gen.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
@@ -54,7 +58,6 @@ class TokenStore(context: Context) {
 
     private companion object {
         const val KEYSTORE = "AndroidKeyStore"
-        const val ALIAS = "dropbox_refresh_token"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val KEY_IV = "iv"
         const val KEY_CT = "ct"

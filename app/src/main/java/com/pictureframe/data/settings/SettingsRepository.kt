@@ -56,6 +56,8 @@ class SettingsRepository(private val context: Context) {
         val overlayOpacity = floatPreferencesKey("overlay_opacity")
         val use24h = booleanPreferencesKey("use_24h")
         val datePreset = stringPreferencesKey("date_preset")
+        val photoDisplay = stringPreferencesKey("photo_display")
+        val blurBackground = booleanPreferencesKey("blur_background")
         val brightness = floatPreferencesKey("brightness")
         val scheduleEnabled = booleanPreferencesKey("schedule_enabled")
         val onMinutes = intPreferencesKey("on_minutes")
@@ -92,6 +94,8 @@ class SettingsRepository(private val context: Context) {
             overlayOpacity = this[K.overlayOpacity] ?: d.overlayOpacity,
             use24h = this[K.use24h] ?: d.use24h,
             datePreset = enum(K.datePreset, d.datePreset),
+            photoDisplay = enum(K.photoDisplay, d.photoDisplay),
+            blurBackground = this[K.blurBackground] ?: d.blurBackground,
             brightness = this[K.brightness] ?: d.brightness,
             scheduleEnabled = this[K.scheduleEnabled] ?: d.scheduleEnabled,
             onMinutes = this[K.onMinutes] ?: d.onMinutes,
@@ -124,6 +128,8 @@ class SettingsRepository(private val context: Context) {
         p[K.overlayOpacity] = overlayOpacity
         p[K.use24h] = use24h
         p[K.datePreset] = datePreset.name
+        p[K.photoDisplay] = photoDisplay.name
+        p[K.blurBackground] = blurBackground
         p[K.brightness] = brightness
         p[K.scheduleEnabled] = scheduleEnabled
         p[K.onMinutes] = onMinutes

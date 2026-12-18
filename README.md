@@ -1,6 +1,6 @@
 # Picture Frame
 
-Android tablet app that plays a Dropbox folder as a digital picture frame. Kotlin and Jetpack Compose, minSdk 29.
+Android tablet app that plays a Dropbox or OneDrive folder as a digital picture frame. Kotlin and Jetpack Compose, minSdk 29.
 
 ## 1. Create the Dropbox app (one time)
 1. Go to dropbox.com/developers/apps and click **Create app**
@@ -11,6 +11,16 @@ Android tablet app that plays a Dropbox folder as a digital picture frame. Kotli
    - `files.content.read`
 4. On the **Settings** tab, copy the **App key**. You don't need the app secret.
 
+## 1b. Register the OneDrive app (optional)
+1. Go to portal.azure.com > **Microsoft Entra ID** > **App registrations** > **New registration**
+2. Supported account types: **Accounts in any organizational directory and personal Microsoft accounts**
+3. Redirect URI: platform **Public client/native (mobile & desktop)**, value `com.pictureframe://oauth2redirect`
+4. Click **Register** and copy the **Application (client) ID**
+5. **API permissions** > **Add a permission** > **Microsoft Graph** > **Delegated**: `Files.Read`, `User.Read`, `offline_access`
+6. No client secret is needed
+
+Without a client ID the OneDrive button is hidden.
+
 ## 2. Build
 Prerequisites: Android Studio, or JDK 17+ and the Android SDK (platform 37.1).
 
@@ -18,6 +28,7 @@ Create `local.properties` in the project root:
 ```
 sdk.dir=/path/to/Android/sdk
 DROPBOX_APP_KEY=your_app_key
+ONEDRIVE_CLIENT_ID=your_client_id
 ```
 
 ```bash
@@ -79,6 +90,7 @@ Pushing a `v*` tag builds the APK on GitHub Actions and attaches it to a GitHub 
 
 One-time setup: add these repository secrets (Settings > Secrets and variables > Actions):
 - `DROPBOX_APP_KEY`
+- `ONEDRIVE_CLIENT_ID` (optional; enables OneDrive)
 - `SIGNING_KEYSTORE_BASE64` (output of `base64 -w0 your.jks`)
 - `SIGNING_KEYSTORE_PASSWORD`
 - `SIGNING_KEY_ALIAS`

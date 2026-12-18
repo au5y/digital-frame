@@ -9,13 +9,13 @@ import com.dropbox.core.v2.files.DeletedMetadata
 import com.dropbox.core.v2.files.FileCategory
 import com.dropbox.core.v2.files.FileMetadata
 import com.dropbox.core.v2.files.FolderMetadata
+import com.dropbox.core.v2.files.ListFolderContinueErrorException
 import com.dropbox.core.v2.files.SearchOptions
 import com.pictureframe.data.auth.DropboxAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.ZoneOffset
 
 class DropboxRepository(private val auth: DropboxAuth) : MediaSource {
 
@@ -86,8 +86,13 @@ class DropboxRepository(private val auth: DropboxAuth) : MediaSource {
         Snapshot(out, r.cursor)
     }
 
-    /** Throws ListFolderContinueErrorException with isReset when the cursor expired. */
-    override suspend fun changes(cursor: String): Changes = call { c ->
+    override suspend fun changes(cursor: String): Changes = try {
+        changesRaw(cursor)
+    } catch (e: ListFolderContinueErrorException) {
+        if (e.errorValue.isReset) throw CursorResetException() else throw e
+    }
+
+    private suspend fun changesRaw(cursor: String): Changes = call { c ->
         val ups = mutableListOf<RemoteFile>()
         val dels = mutableListOf<String>()
         var r = c.files().listFolderContinue(cursor)
@@ -104,8 +109,12 @@ class DropboxRepository(private val auth: DropboxAuth) : MediaSource {
     }
 
     /** Screen-sized JPEG (works for HEIC and videos) plus media info when Dropbox has it. */
-    override suspend fun thumbnail(path: String, large: Boolean): Pair<ByteArray, PhotoMeta?> =
+    override suspend fun thumbnail(path: String, large: Boolean): Pair<ByteArray, PhotoMeta?> = try {
         rawThumbnail(path, if (large) "w3200h2400" else "w2048h1536", "bestfit")
+    } catch (e: ThumbnailApi.HttpError) {
+        // 409 = Dropbox can't thumbnail this file (very large or unusual).
+        if (e.code == 409) throw NoThumbnailException(e) else throw e
+    }
 
     override suspend fun previewThumbnail(path: String): ByteArray =
         rawThumbnail(path, "w256h256", "fitone_bestfit").first
@@ -159,9 +168,4 @@ class DropboxRepository(private val auth: DropboxAuth) : MediaSource {
         return RemoteFile(id, path, pathDisplay ?: path, name, kind, size, clientModified.time)
     }
 
-    private fun FileMetadata.photoMeta(): PhotoMeta? {
-        val info = mediaInfo?.takeIf { it.isMetadata }?.metadataValue ?: return null
-        val date = info.timeTaken?.toInstant()?.atOffset(ZoneOffset.UTC)?.toLocalDate()
-        return PhotoMeta(date, info.location?.latitude, info.location?.longitude).takeUnless { it.isEmpty }
-    }
 }

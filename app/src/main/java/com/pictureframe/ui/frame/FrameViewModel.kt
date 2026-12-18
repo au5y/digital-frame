@@ -5,7 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.dropbox.core.v2.files.ListFolderContinueErrorException
+import com.pictureframe.data.dropbox.CursorResetException
 import com.pictureframe.container
 import com.pictureframe.data.dropbox.MediaKind
 import com.pictureframe.data.dropbox.RemoteFile
@@ -250,7 +250,7 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fullList(src: Pair<String, Boolean>) {
-        val snap = c.dropbox.listMedia(src.first, src.second)
+        val snap = c.source.listMedia(src.first, src.second)
         files.clear()
         snap.files.forEach { files[it.path] = it }
         cursor = snap.cursor
@@ -261,7 +261,7 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun poll(src: Pair<String, Boolean>) {
         val cur = cursor ?: return fullListQuietly(src)
         try {
-            val ch = c.dropbox.changes(cur)
+            val ch = c.source.changes(cur)
             cursor = ch.cursor
             _state.update { it.copy(offline = false, error = null) }
             if (ch.upserts.isEmpty() && ch.deletedPaths.isEmpty()) return
@@ -271,8 +271,8 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
             ch.upserts.forEach { files[it.path] = it }
             setItems(LibraryBuilder.build(files.values))
             if (settings.offlineMode) startOfflineSync()
-        } catch (e: ListFolderContinueErrorException) {
-            if (e.errorValue.isReset) fullListQuietly(src)
+        } catch (e: CursorResetException) {
+            fullListQuietly(src)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -423,13 +423,13 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Offline file if saved, else a Dropbox temporary link (streamed, never cached to disk). */
+    /** Offline file if saved, else a temporary link (streamed, never cached to disk). */
     private suspend fun videoUri(path: String): String {
         val saved = c.offline.videoFile(path)
         if (saved.exists()) return Uri.fromFile(saved).toString()
         val now = SystemClock.elapsedRealtime()
-        links[path]?.let { (link, at) -> if (now - at < LINK_TTL_MS) return link }
-        return c.dropbox.temporaryLink(path).also { links[path] = it to now }
+        links[path]?.let { (link, at) -> if (now - at < c.source.linkTtlMs) return link }
+        return c.source.temporaryLink(path).also { links[path] = it to now }
     }
 
     // ---- Schedule -------------------------------------------------------------------------
@@ -449,7 +449,7 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** True only when Dropbox couldn't be reached (no network, DNS, timeout), not for API errors. */
+    /** True only when the cloud drive couldn't be reached (no network, DNS, timeout), not for API errors. */
     private fun isNetworkError(e: Throwable?): Boolean =
         generateSequence(e) { it.cause }.take(5).any {
             it is java.net.UnknownHostException || it is java.net.SocketException ||
@@ -472,6 +472,5 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
         const val CONTROLS_MS = 5_000L
         const val PREFETCH = 2
         const val VIDEO_TIMEOUT_MS = 30 * 60_000L
-        const val LINK_TTL_MS = 3 * 60 * 60_000L // Dropbox temporary links last 4 hours
     }
 }

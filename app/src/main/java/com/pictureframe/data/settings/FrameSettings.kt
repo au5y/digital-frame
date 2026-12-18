@@ -7,6 +7,14 @@ enum class OverlayPosition(val label: String) {
     BOTTOM_START("Bottom left"), BOTTOM_CENTER("Bottom center"), BOTTOM_END("Bottom right"),
 }
 
+enum class PhotoDisplay(val label: String, val description: String) {
+    FIT("Fit", "Whole photo, centered"),
+    CROP("Crop", "Fills the screen, centered"),
+    PAN("Pan", "Fills the screen and drifts slowly across the photo"),
+    ZOOM("Zoom", "Fills the screen with a slow zoom in"),
+    FOCUS("Focus", "Fills the screen, centered on faces"),
+}
+
 enum class OverlaySize(val label: String) { S("S"), M("M"), L("L") }
 
 enum class DatePreset(val label: String, val clockPattern: String, val photoPattern: String) {
@@ -50,6 +58,8 @@ data class FrameSettings(
     val use24h: Boolean = false,
     val datePreset: DatePreset = DatePreset.LONG,
     // Display
+    val photoDisplay: PhotoDisplay = PhotoDisplay.FIT,
+    val blurBackground: Boolean = true,
     val brightness: Float = -1f, // -1 = system
     // Schedule (minutes from midnight)
     val scheduleEnabled: Boolean = false,

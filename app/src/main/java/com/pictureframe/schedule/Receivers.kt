@@ -37,7 +37,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 val s = c.settings.current()
                 c.wakeScheduler.reschedule(s)
-                if (action == Intent.ACTION_BOOT_COMPLETED && s.autoStartOnBoot && c.auth.signedIn.value) {
+                if (action == Intent.ACTION_BOOT_COMPLETED && s.autoStartOnBoot && c.accounts.current.signedIn.value) {
                     launchFrame(context, wake = false)
                 }
             } finally {

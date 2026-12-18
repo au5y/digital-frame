@@ -12,6 +12,11 @@ val dropboxAppKey: String = localProps.getProperty("DROPBOX_APP_KEY")
     ?: System.getenv("DROPBOX_APP_KEY")
     ?: ""
 
+/** Azure app (client) ID for OneDrive sign-in. Optional: blank hides the OneDrive option. */
+val oneDriveClientId: String = localProps.getProperty("ONEDRIVE_CLIENT_ID")
+    ?: System.getenv("ONEDRIVE_CLIENT_ID")
+    ?: ""
+
 /** Release signing from local.properties or environment (CI). Absent = debug key. */
 fun signingValue(name: String): String? =
     localProps.getProperty(name) ?: System.getenv(name)?.takeIf { it.isNotBlank() }
@@ -33,6 +38,9 @@ android {
 
         buildConfigField("String", "DROPBOX_APP_KEY", "\"$dropboxAppKey\"")
         manifestPlaceholders["dropboxKey"] = dropboxAppKey
+        buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"$oneDriveClientId\"")
+        // OneDrive sign-in returns to com.pictureframe://oauth2redirect
+        manifestPlaceholders["appAuthRedirectScheme"] = "com.pictureframe"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -100,6 +108,7 @@ dependencies {
 
     implementation(libs.dropbox.core)
     implementation(libs.dropbox.android)
+    implementation(libs.appauth)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

@@ -30,14 +30,15 @@ data class PickerState(
     val loading: Boolean = true,
     val error: String? = null,
     val search: SearchState? = null,
+    val service: String = "Dropbox",
 ) {
     val isRoot get() = path.isEmpty()
-    val title get() = if (isRoot) "Dropbox" else display.substringAfterLast('/')
+    val title get() = if (isRoot) service else display.substringAfterLast('/')
 }
 
 class FolderPickerViewModel(app: Application) : AndroidViewModel(app) {
-    private val dropbox = app.container.dropbox
-    private val _state = MutableStateFlow(PickerState())
+    private val dropbox = app.container.source
+    private val _state = MutableStateFlow(PickerState(service = dropbox.serviceName))
     val state: StateFlow<PickerState> = _state.asStateFlow()
     private val stack = ArrayDeque<Pair<String, String>>()
     private var job: Job? = null
@@ -97,7 +98,7 @@ class FolderPickerViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun load(path: String, display: String) {
         job?.cancel()
-        _state.update { PickerState(path, display, loading = true, search = it.search) }
+        _state.update { PickerState(path, display, loading = true, search = it.search, service = it.service) }
         job = viewModelScope.launch {
             val listing = try {
                 dropbox.listFolder(path)

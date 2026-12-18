@@ -92,7 +92,7 @@ fun FolderPickerScreen(
         onOpenSearch = vm::openSearch,
         onCloseSearch = vm::closeSearch,
         onQueryChange = vm::setQuery,
-        onChoose = { onChoose(state.path, state.display.ifEmpty { "Dropbox" }, includeSub) },
+        onChoose = { onChoose(state.path, state.display.ifEmpty { state.service }, includeSub) },
         onClose = onClose,
         thumbnail = LocalContext.current.container.previews::load,
     )

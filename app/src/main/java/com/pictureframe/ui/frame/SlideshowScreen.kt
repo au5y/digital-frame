@@ -53,9 +53,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.pictureframe.container
 import com.pictureframe.data.dropbox.MediaKind
 import com.pictureframe.data.settings.FrameSettings
+import com.pictureframe.data.settings.PhotoDisplay
 import com.pictureframe.schedule.Schedule
 import com.pictureframe.ui.theme.FrameIcons
 import kotlinx.coroutines.delay
@@ -99,6 +102,7 @@ fun SlideshowScreen(
                 val isCurrent = slide.serial == state.slide?.serial
                 SlideView(
                     slide = slide,
+                    settings = settings,
                     playing = !state.paused,
                     muted = settings.muteVideos,
                     onEnded = vm::onVideoEnded,
@@ -120,7 +124,7 @@ fun SlideshowScreen(
             )
             state.slide == null && state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
             state.slide == null && state.error != null -> CenterMessage(
-                "Can't reach Dropbox. Retrying…",
+                "Can't reach ${LocalContext.current.container.source.serviceName}. Retrying…",
                 action = "Settings" to onOpenSettings,
             )
         }
@@ -163,6 +167,7 @@ fun SlideshowScreen(
 @Composable
 private fun SlideView(
     slide: Slide,
+    settings: FrameSettings,
     playing: Boolean,
     muted: Boolean,
     onEnded: (Long) -> Unit,
@@ -170,7 +175,10 @@ private fun SlideView(
     onPlayer: (Player?) -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
-        slide.image?.let { img ->
+        val img = slide.image
+        // A photo that fills the screen needs no backdrop.
+        val fills = slide.item.kind == MediaKind.IMAGE && settings.photoDisplay != PhotoDisplay.FIT
+        if (img != null && settings.blurBackground && !fills) {
             Image(
                 bitmap = img.backdrop,
                 contentDescription = null,
@@ -182,12 +190,16 @@ private fun SlideView(
         }
         when (slide.item.kind) {
             MediaKind.IMAGE -> {
-                slide.image?.let { img ->
-                    Image(
+                if (img != null) {
+                    PhotoView(
                         bitmap = img.bitmap,
-                        contentDescription = slide.item.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
+                        description = slide.item.name,
+                        mode = settings.photoDisplay,
+                        focus = img.focus,
+                        // Keep moving through the crossfade into the next slide.
+                        durationMs = settings.intervalSeconds * 1000L + 1000L,
+                        playing = playing,
+                        key = slide.serial,
                     )
                 }
                 // Live Photo: play the motion clip once over the still, then fade back.

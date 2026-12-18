@@ -5,13 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.util.LruCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.exifinterface.media.ExifInterface
 import com.pictureframe.data.dropbox.MediaSource
 import com.pictureframe.data.dropbox.MediaKind
 import com.pictureframe.data.dropbox.PhotoMeta
-import com.pictureframe.data.dropbox.ThumbnailApi
+import com.pictureframe.data.dropbox.NoThumbnailException
 import com.pictureframe.data.media.MediaItem
 import com.pictureframe.data.offline.OfflineStore
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +29,8 @@ class LoadedImage(
     val backdrop: ImageBitmap,
     val meta: PhotoMeta?,
     val byteCount: Int,
+    /** Where the faces are, as fractions of width and height; the middle if none. */
+    val focus: Offset = FaceFocus.CENTER,
 )
 
 /**
@@ -69,10 +72,9 @@ class FrameImageLoader(
         } else {
             try {
                 dropbox.thumbnail(item.path, large)
-            } catch (e: ThumbnailApi.HttpError) {
-                // 409 = Dropbox can't thumbnail this file (very large or unusual):
-                // fall back to the original, in memory only.
-                if (e.code == 409 && item.kind == MediaKind.IMAGE && item.size <= MAX_ORIGINAL_BYTES) {
+            } catch (e: NoThumbnailException) {
+                // Fall back to the original, in memory only.
+                if (item.kind == MediaKind.IMAGE && item.size <= MAX_ORIGINAL_BYTES) {
                     dropbox.download(item.path) to null
                 } else throw e
             }
@@ -109,6 +111,7 @@ class FrameImageLoader(
         return LoadedImage(
             bitmap.asImageBitmap(), backdrop.asImageBitmap(), meta,
             bitmap.allocationByteCount + backdrop.allocationByteCount,
+            FaceFocus.find(bitmap),
         )
     }
 

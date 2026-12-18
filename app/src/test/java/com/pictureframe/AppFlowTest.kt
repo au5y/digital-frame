@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runAndroidComposeUiTest
@@ -41,7 +42,7 @@ class AppFlowTest {
         testContainer = c
         // DataStore is a process-wide singleton, so settings outlive each Robolectric app.
         runBlocking { c.settings.reset() }
-        c.auth.markSignedInForTest()
+        c.dropboxAuth.markSignedInForTest()
     }
 
     @After fun tearDown() {
@@ -88,6 +89,31 @@ class AppFlowTest {
             onNodeWithText("Play this folder").performClick()
             waitForPhoto()
         }
+    }
+
+    @Test fun panAndZoomModesPlay() {
+        signIn()
+        runBlocking {
+            testContainer!!.settings.update {
+                it.copy(photoDisplay = com.pictureframe.data.settings.PhotoDisplay.PAN, blurBackground = false)
+            }
+        }
+        runAndroidComposeUiTest<MainActivity> {
+            waitFor("Family")
+            onNodeWithText("Play this folder").performClick()
+            waitForPhoto()
+            // Switch to Zoom in Settings and keep playing.
+            onAllNodes(slide)[0].performTouchInput { click(center) }
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasContentDescription("Settings")).fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithContentDescription("Settings").performClick()
+            waitFor("Photo display")
+            onNodeWithText("Zoom").performScrollTo().performClick()
+            waitFor("Fills the screen with a slow zoom in")
+            onNodeWithContentDescription("Back to frame").performClick()
+            waitForPhoto()
+        }
+        val s = runBlocking { testContainer!!.settings.current() }
+        assertTrue(s.photoDisplay == com.pictureframe.data.settings.PhotoDisplay.ZOOM && !s.blurBackground)
     }
 
     @Test fun playFolderWithVideo() {

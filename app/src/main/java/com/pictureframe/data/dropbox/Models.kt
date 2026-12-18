@@ -38,6 +38,12 @@ data class RemoteFile(
     val modified: Long, // client_modified, epoch millis
 )
 
+/** The change cursor is no longer valid; the caller should list everything again. */
+class CursorResetException : java.io.IOException("Change cursor expired")
+
+/** The service can't make a thumbnail for this file; the original can be used instead. */
+class NoThumbnailException(cause: Throwable? = null) : java.io.IOException("No thumbnail available", cause)
+
 data class Snapshot(val files: List<RemoteFile>, val cursor: String)
 
 data class Changes(val upserts: List<RemoteFile>, val deletedPaths: List<String>, val cursor: String)
