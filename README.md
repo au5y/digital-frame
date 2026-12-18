@@ -77,7 +77,14 @@ app/src/main/java/com/pictureframe/
 ## Releases
 Pushing a `v*` tag builds the APK on GitHub Actions and attaches it to a GitHub release.
 
-One-time setup: add the `DROPBOX_APP_KEY` repository secret (Settings > Secrets and variables > Actions).
+One-time setup: add these repository secrets (Settings > Secrets and variables > Actions):
+- `DROPBOX_APP_KEY`
+- `SIGNING_KEYSTORE_BASE64` (output of `base64 -w0 your.jks`)
+- `SIGNING_KEYSTORE_PASSWORD`
+- `SIGNING_KEY_ALIAS`
+- `SIGNING_KEY_PASSWORD` (optional; defaults to the keystore password)
+
+Release APKs are signed with this permanent key, so each release installs over the previous one (and works with Obtainium). Local builds without these values use the debug key and can't update a release install.
 
 ```bash
 git tag v1.0.1

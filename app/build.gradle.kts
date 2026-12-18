@@ -12,6 +12,12 @@ val dropboxAppKey: String = localProps.getProperty("DROPBOX_APP_KEY")
     ?: System.getenv("DROPBOX_APP_KEY")
     ?: ""
 
+/** Release signing from local.properties or environment (CI). Absent = debug key. */
+fun signingValue(name: String): String? =
+    localProps.getProperty(name) ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+
+val releaseKeystore: File? = signingValue("SIGNING_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+
 android {
     namespace = "com.pictureframe"
     compileSdk {
@@ -31,11 +37,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = signingValue("SIGNING_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("SIGNING_KEY_ALIAS")
+                keyPassword = signingValue("SIGNING_KEY_PASSWORD") ?: signingValue("SIGNING_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Sideload-only: sign release with the debug key so it installs without extra setup.
-            signingConfig = signingConfigs.getByName("debug")
+            // Permanent key when provided (CI releases), so updates install over each other.
+            // Otherwise the debug key, for local sideload builds.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
