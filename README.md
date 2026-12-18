@@ -72,6 +72,19 @@ app/src/main/java/com/pictureframe/
   ui/              Compose screens and view models
 ```
 
+## Releases
+Pushing a `v*` tag builds the APK on GitHub Actions and attaches it to a GitHub release.
+
+One-time setup: add the `DROPBOX_APP_KEY` repository secret (Settings > Secrets and variables > Actions).
+
+```bash
+git tag v1.0.1
+```
+
+```bash
+git push origin v1.0.1
+```
+
 ## Tests
 ```bash
 ./gradlew testDebugUnitTest
