@@ -1,19 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Frame with mountains and sun, inside the 72dp adaptive-icon safe zone. -->
+<!-- Picture frame with a star, inside the 66dp adaptive-icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="55"
+        android:scaleX="1.15"
+        android:scaleY="1.15">
+    <!-- Frame -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
         android:strokeWidth="4"
-        android:pathData="M32,36h44v36h-44z" />
+        android:strokeLineJoin="round"
+        android:pathData="M33,35h42v40h-42z" />
+    <!-- Inner mat -->
     <path
-        android:fillColor="#8AB4F8"
-        android:pathData="M36,68l12,-16l9,11l6,-7l9,12z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeAlpha="0.35"
+        android:strokeWidth="1.5"
+        android:pathData="M38.5,40.5h31v29h-31z" />
+    <!-- Star -->
     <path
         android:fillColor="#FDD663"
-        android:pathData="M66,46m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+        android:strokeColor="#FDD663"
+        android:strokeWidth="1.2"
+        android:strokeLineJoin="round"
+        android:pathData="M54.00,43.00L56.94,50.95L65.41,51.29L58.76,56.55L61.05,64.71L54.00,60.00L46.95,64.71L49.24,56.55L42.59,51.29L51.06,50.95Z" />
+    </group>
 </vector>
