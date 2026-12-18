@@ -46,6 +46,7 @@ class SettingsRepository(private val context: Context) {
         val interval = intPreferencesKey("interval_seconds")
         val playVideos = booleanPreferencesKey("play_videos")
         val muteVideos = booleanPreferencesKey("mute_videos")
+        val maxVideoSeconds = intPreferencesKey("max_video_seconds")
         val overlayEnabled = booleanPreferencesKey("overlay_enabled")
         val showClock = booleanPreferencesKey("show_clock")
         val showPhotoDate = booleanPreferencesKey("show_photo_date")
@@ -81,6 +82,7 @@ class SettingsRepository(private val context: Context) {
             intervalSeconds = this[K.interval] ?: d.intervalSeconds,
             playVideos = this[K.playVideos] ?: d.playVideos,
             muteVideos = this[K.muteVideos] ?: d.muteVideos,
+            maxVideoSeconds = this[K.maxVideoSeconds] ?: d.maxVideoSeconds,
             overlayEnabled = this[K.overlayEnabled] ?: d.overlayEnabled,
             showClock = this[K.showClock] ?: d.showClock,
             showPhotoDate = this[K.showPhotoDate] ?: d.showPhotoDate,
@@ -112,6 +114,7 @@ class SettingsRepository(private val context: Context) {
         p[K.interval] = intervalSeconds
         p[K.playVideos] = playVideos
         p[K.muteVideos] = muteVideos
+        p[K.maxVideoSeconds] = maxVideoSeconds
         p[K.overlayEnabled] = overlayEnabled
         p[K.showClock] = showClock
         p[K.showPhotoDate] = showPhotoDate

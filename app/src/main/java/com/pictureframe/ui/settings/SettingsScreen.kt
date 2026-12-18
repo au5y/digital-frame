@@ -69,6 +69,7 @@ import kotlin.math.roundToInt
 
 private val INTERVALS = listOf(5, 10, 15, 20, 30, 45, 60, 120, 300, 600, 900, 1800, 3600)
 private val POLLS = listOf(5, 10, 15, 30, 60, 120, 360)
+private val VIDEO_LENGTHS = listOf(15, 30, 60, 120, 300, 0) // 0 = whole video, shown last
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,6 +130,13 @@ fun SettingsScreen(vm: AppViewModel, frameVm: FrameViewModel, s: FrameSettings) 
             ) { v -> vm.update { it.copy(intervalSeconds = v) } }
             SwitchRow("Play videos", s.playVideos) { v -> vm.update { it.copy(playVideos = v) } }
             SwitchRow("Mute videos", s.muteVideos) { v -> vm.update { it.copy(muteVideos = v) } }
+            if (s.playVideos) {
+                StepSlider(
+                    "Video length", VIDEO_LENGTHS, s.maxVideoSeconds,
+                    { if (it == 0) "Whole video" else "Up to ${formatSeconds(it)}" },
+                    indexOf = { v -> VIDEO_LENGTHS.indexOf(v).takeIf { it >= 0 } ?: VIDEO_LENGTHS.lastIndex },
+                ) { v -> vm.update { it.copy(maxVideoSeconds = v) } }
+            }
 
             // Overlay
             Section("Overlay")
@@ -332,8 +340,15 @@ private fun <T> Chips(title: String, options: List<T>, selected: T, label: (T) -
 }
 
 @Composable
-private fun StepSlider(title: String, steps: List<Int>, value: Int, format: (Int) -> String, onChange: (Int) -> Unit) {
-    val index = steps.indexOfFirst { it >= value }.let { if (it < 0) steps.lastIndex else it }
+private fun StepSlider(
+    title: String,
+    steps: List<Int>,
+    value: Int,
+    format: (Int) -> String,
+    indexOf: (Int) -> Int = { v -> steps.indexOfFirst { it >= v }.let { if (it < 0) steps.lastIndex else it } },
+    onChange: (Int) -> Unit,
+) {
+    val index = indexOf(value)
     var pos by remember(value) { mutableStateOf(index.toFloat()) }
     Column(Modifier.padding(vertical = 4.dp)) {
         Row {

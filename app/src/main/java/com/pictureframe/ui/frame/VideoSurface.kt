@@ -34,6 +34,7 @@ fun VideoSurface(
     onEnded: () -> Unit,
     onError: () -> Unit,
     modifier: Modifier = Modifier,
+    onPlayer: (Player?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val ended by rememberUpdatedState(onEnded)
@@ -55,7 +56,9 @@ fun VideoSurface(
             override fun onPlayerError(error: PlaybackException) = failed()
         }
         player.addListener(listener)
+        onPlayer(player)
         onDispose {
+            onPlayer(null)
             player.removeListener(listener)
             player.release()
         }

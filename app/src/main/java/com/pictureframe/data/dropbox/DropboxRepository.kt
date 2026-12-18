@@ -9,12 +9,7 @@ import com.dropbox.core.v2.files.DeletedMetadata
 import com.dropbox.core.v2.files.FileCategory
 import com.dropbox.core.v2.files.FileMetadata
 import com.dropbox.core.v2.files.FolderMetadata
-import com.dropbox.core.v2.files.PathOrLink
 import com.dropbox.core.v2.files.SearchOptions
-import com.dropbox.core.v2.files.ThumbnailFormat
-import com.dropbox.core.v2.files.ThumbnailMode
-import com.dropbox.core.v2.files.ThumbnailQuality
-import com.dropbox.core.v2.files.ThumbnailSize
 import com.pictureframe.data.auth.DropboxAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -109,25 +104,38 @@ class DropboxRepository(private val auth: DropboxAuth) : MediaSource {
     }
 
     /** Screen-sized JPEG (works for HEIC and videos) plus media info when Dropbox has it. */
-    override suspend fun thumbnail(path: String, large: Boolean): Pair<ByteArray, PhotoMeta?> = call { c ->
-        c.files().getThumbnailV2Builder(PathOrLink.path(path))
-            .withFormat(ThumbnailFormat.JPEG)
-            .withSize(if (large) ThumbnailSize.W3200H2400 else ThumbnailSize.W2048H1536)
-            .withMode(ThumbnailMode.BESTFIT)
-            .withQuality(ThumbnailQuality.QUALITY_90)
-            .start()
-            .use { d -> d.inputStream.readBytes() to d.result.fileMetadata?.photoMeta() }
-    }
+    override suspend fun thumbnail(path: String, large: Boolean): Pair<ByteArray, PhotoMeta?> =
+        rawThumbnail(path, if (large) "w3200h2400" else "w2048h1536", "bestfit")
 
-    override suspend fun previewThumbnail(path: String): ByteArray = call { c ->
-        c.files().getThumbnailV2Builder(PathOrLink.path(path))
-            .withFormat(ThumbnailFormat.JPEG)
-            .withSize(ThumbnailSize.W256H256)
-            .withMode(ThumbnailMode.FITONE_BESTFIT)
-            .withQuality(ThumbnailQuality.QUALITY_80)
-            .start()
-            .use { it.inputStream.readBytes() }
-    }
+    override suspend fun previewThumbnail(path: String): ByteArray =
+        rawThumbnail(path, "w256h256", "fitone_bestfit").first
+
+    /** See [ThumbnailApi]: bypasses the SDK, with token refresh and 429 back-off. */
+    private suspend fun rawThumbnail(path: String, size: String, mode: String): Pair<ByteArray, PhotoMeta?> =
+        withContext(Dispatchers.IO) {
+            var forceRefresh = false
+            var last: Exception? = null
+            repeat(4) {
+                try {
+                    val token = try {
+                        auth.accessToken(forceRefresh)
+                    } catch (e: InvalidAccessTokenException) {
+                        auth.signOutLocal(); throw e
+                    } catch (e: DbxOAuthException) {
+                        auth.signOutLocal(); throw e
+                    }
+                    return@withContext ThumbnailApi.fetch(token, path, size, mode)
+                } catch (e: ThumbnailApi.HttpError) {
+                    last = e
+                    when (e.code) {
+                        401 -> forceRefresh = true
+                        429, 503 -> delay((e.retryAfterSeconds ?: 2L).coerceIn(1L, 60L) * 1000L)
+                        else -> throw e
+                    }
+                }
+            }
+            throw last!!
+        }
 
     /** Whole file into memory. */
     override suspend fun download(path: String): ByteArray = call { c ->

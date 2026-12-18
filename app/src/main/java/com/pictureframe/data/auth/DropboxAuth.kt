@@ -26,6 +26,8 @@ class DropboxAuth(private val tokens: TokenStore) {
     val isConfigured: Boolean get() = APP_KEY.isNotBlank()
 
     @Volatile private var client: DbxClientV2? = null
+    private var token: String? = null
+    private var tokenExpiresAt = 0L
     private var loginPending = false
 
     fun startLogin(activity: Activity) {
@@ -53,6 +55,20 @@ class DropboxAuth(private val tokens: TokenStore) {
         return DbxClientV2(requestConfig, DbxCredential("", 0L, refresh, APP_KEY)).also { client = it }
     }
 
+    /**
+     * A current access token for calls made outside the SDK. Refreshed via the SDK when
+     * missing, expiring within 5 minutes, or when [forceRefresh] (after a 401).
+     */
+    @Synchronized
+    fun accessToken(forceRefresh: Boolean = false): String {
+        val now = System.currentTimeMillis()
+        token?.let { if (!forceRefresh && tokenExpiresAt - now > 5 * 60_000L) return it }
+        val result = client().refreshAccessToken()
+        token = result.accessToken
+        tokenExpiresAt = result.expiresAt ?: (now + 3_600_000L)
+        return result.accessToken
+    }
+
     suspend fun revoke() = withContext(Dispatchers.IO) {
         runCatching { client?.auth()?.tokenRevoke() }
     }
@@ -64,7 +80,11 @@ class DropboxAuth(private val tokens: TokenStore) {
 
     fun signOutLocal() {
         tokens.clear()
-        synchronized(this) { client = null }
+        synchronized(this) {
+            client = null
+            token = null
+            tokenExpiresAt = 0L
+        }
         _signedIn.value = false
     }
 

@@ -8,10 +8,10 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.exifinterface.media.ExifInterface
-import com.dropbox.core.v2.files.ThumbnailV2ErrorException
 import com.pictureframe.data.dropbox.MediaSource
 import com.pictureframe.data.dropbox.MediaKind
 import com.pictureframe.data.dropbox.PhotoMeta
+import com.pictureframe.data.dropbox.ThumbnailApi
 import com.pictureframe.data.media.MediaItem
 import com.pictureframe.data.offline.OfflineStore
 import kotlinx.coroutines.CoroutineScope
@@ -69,9 +69,10 @@ class FrameImageLoader(
         } else {
             try {
                 dropbox.thumbnail(item.path, large)
-            } catch (e: ThumbnailV2ErrorException) {
-                // Very large or unusual images: fall back to the original, in memory only.
-                if (item.kind == MediaKind.IMAGE && item.size <= MAX_ORIGINAL_BYTES) {
+            } catch (e: ThumbnailApi.HttpError) {
+                // 409 = Dropbox can't thumbnail this file (very large or unusual):
+                // fall back to the original, in memory only.
+                if (e.code == 409 && item.kind == MediaKind.IMAGE && item.size <= MAX_ORIGINAL_BYTES) {
                     dropbox.download(item.path) to null
                 } else throw e
             }

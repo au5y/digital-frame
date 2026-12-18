@@ -117,6 +117,8 @@ class AppFlowTest {
             onNodeWithText("Play this folder").performClick()
             waitFor("Can't load photos")
             onNode(hasText("missing_scope", substring = true)).assertExists()
+            // An API error isn't a network problem: no offline cloud.
+            onNode(hasContentDescription("Offline")).assertDoesNotExist()
         }
     }
 

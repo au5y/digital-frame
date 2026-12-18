@@ -68,6 +68,8 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
     private var serial = 0L
     private var failures = 0
     private var wakeOverrideUntil: LocalDateTime? = null
+    /** Serial of a video the user scrubbed; it then plays to its end, ignoring the length cap. */
+    private var scrubbedSerial = -1L
     private val links = HashMap<String, Pair<String, Long>>()
 
     private var libraryJob: Job? = null
@@ -133,6 +135,14 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
         showControls()
     }
 
+    /** User dragged the seek bar: keep controls up and let the video run to its end. */
+    fun onVideoScrubbed(serial: Long) {
+        if (_state.value.slide?.serial != serial) return
+        scrubbedSerial = serial
+        showControls()
+        _state.value.slide?.let { scheduleAdvance(it) }
+    }
+
     fun onVideoEnded(serial: Long) {
         if (_state.value.slide?.serial == serial && isRunning()) next()
     }
@@ -162,7 +172,7 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { fullList(src) }.onFailure { e ->
                 if (e is CancellationException) throw e
-                _state.update { it.copy(offline = true) }
+                _state.update { it.copy(offline = isNetworkError(e)) }
             }
         }
     }
@@ -181,7 +191,9 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
                 rebuildPlaylist()
             }
             if (!old.offlineMode && new.offlineMode) startOfflineSync()
-            if (old.intervalSeconds != new.intervalSeconds) _state.value.slide?.let { scheduleAdvance(it) }
+            if (old.intervalSeconds != new.intervalSeconds || old.maxVideoSeconds != new.maxVideoSeconds) {
+                _state.value.slide?.let { scheduleAdvance(it) }
+            }
             if (old.overlayEnabled != new.overlayEnabled || old.showPhotoDate != new.showPhotoDate ||
                 old.showLocation != new.showLocation
             ) {
@@ -223,7 +235,7 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
                             usedManifest = true
                             sourceKey?.let { key -> c.offline.manifest(key) }?.let { setItems(it) }
                         }
-                        _state.update { it.copy(offline = true, loading = false, error = e.message) }
+                        _state.update { it.copy(offline = isNetworkError(e), loading = false, error = e.message) }
                         delay(backoff)
                         backoff = (backoff * 2).coerceAtMost(5 * 60_000L)
                     }
@@ -260,11 +272,11 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
             setItems(LibraryBuilder.build(files.values))
             if (settings.offlineMode) startOfflineSync()
         } catch (e: ListFolderContinueErrorException) {
-            if (e.errorValue.isReset) fullListQuietly(src) else _state.update { it.copy(offline = true) }
+            if (e.errorValue.isReset) fullListQuietly(src)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(offline = true) }
+            _state.update { it.copy(offline = isNetworkError(e)) }
         }
     }
 
@@ -275,7 +287,7 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(offline = true) }
+            _state.update { it.copy(offline = isNetworkError(e)) }
         }
     }
 
@@ -345,7 +357,7 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
 
             failures = 0
             val slide = Slide(++serial, item, image, uri)
-            _state.update { it.copy(slide = slide, info = null, loading = false, loadError = null) }
+            _state.update { it.copy(slide = slide, info = null, loading = false, loadError = null, offline = false) }
             scheduleAdvance(slide)
             loadInfo(slide)
             prefetch()
@@ -356,7 +368,7 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
         failures++
         val message = "${item.name}: ${describe(error)}"
         android.util.Log.w("PictureFrame", "Load failed: $message", error)
-        _state.update { it.copy(offline = true, loading = false, loadError = message) }
+        _state.update { it.copy(offline = isNetworkError(error), loading = false, loadError = message) }
         advanceJob?.cancel()
         advanceJob = viewModelScope.launch {
             delay(if (failures >= playlist.size.coerceAtLeast(1)) 30_000 else 1_500)
@@ -367,8 +379,12 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
     private fun scheduleAdvance(slide: Slide) {
         advanceJob?.cancel()
         if (!isRunning()) return
-        // Videos advance when playback ends; the timeout is only a safety net.
-        val ms = if (slide.item.kind == MediaKind.VIDEO) VIDEO_TIMEOUT_MS else settings.intervalSeconds * 1000L
+        // Videos advance when playback ends (or at the length cap); the timeout is a safety net.
+        val ms = when {
+            slide.item.kind != MediaKind.VIDEO -> settings.intervalSeconds * 1000L
+            settings.maxVideoSeconds > 0 && slide.serial != scrubbedSerial -> settings.maxVideoSeconds * 1000L
+            else -> VIDEO_TIMEOUT_MS
+        }
         advanceJob = viewModelScope.launch {
             delay(ms)
             next()
@@ -432,6 +448,14 @@ class FrameViewModel(app: Application) : AndroidViewModel(app) {
             if (slide != null) scheduleAdvance(slide) else if (playlist.size > 0) next()
         }
     }
+
+    /** True only when Dropbox couldn't be reached (no network, DNS, timeout), not for API errors. */
+    private fun isNetworkError(e: Throwable?): Boolean =
+        generateSequence(e) { it.cause }.take(5).any {
+            it is java.net.UnknownHostException || it is java.net.SocketException ||
+                it is java.net.SocketTimeoutException || it is javax.net.ssl.SSLException ||
+                it is com.dropbox.core.NetworkIOException
+        }
 
     private fun describe(e: Exception?): String = when (e) {
         null -> "unknown error"

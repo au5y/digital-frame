@@ -1,6 +1,13 @@
 package com.pictureframe.ui.frame
 
 import android.os.Build
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.media3.common.Player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -68,6 +75,8 @@ fun SlideshowScreen(
         return
     }
     val currentVm by rememberUpdatedState(vm)
+    // Player of the video currently on screen, for the seek bar.
+    var videoPlayer by remember { mutableStateOf<Player?>(null) }
 
     Box(
         Modifier
@@ -87,12 +96,14 @@ fun SlideshowScreen(
     ) {
         Crossfade(targetState = state.slide, animationSpec = tween(1000), label = "slide") { slide ->
             if (slide != null) {
+                val isCurrent = slide.serial == state.slide?.serial
                 SlideView(
                     slide = slide,
                     playing = !state.paused,
                     muted = settings.muteVideos,
                     onEnded = vm::onVideoEnded,
                     onError = vm::onVideoError,
+                    onPlayer = { p -> if (isCurrent || p == null) videoPlayer = p },
                 )
             }
         }
@@ -137,7 +148,14 @@ fun SlideshowScreen(
             enter = fadeIn(), exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            ControlsBar(state, vm)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val player = videoPlayer
+                val slide = state.slide
+                if (player != null && slide?.item?.kind == MediaKind.VIDEO) {
+                    SeekBar(player, onScrub = { vm.onVideoScrubbed(slide.serial) })
+                }
+                ControlsBar(state, vm)
+            }
         }
     }
 }
@@ -149,6 +167,7 @@ private fun SlideView(
     muted: Boolean,
     onEnded: (Long) -> Unit,
     onError: (Long) -> Unit,
+    onPlayer: (Player?) -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
         slide.image?.let { img ->
@@ -188,6 +207,7 @@ private fun SlideView(
                     uri = uri, playing = playing, muted = muted,
                     onEnded = { onEnded(slide.serial) },
                     onError = { onError(slide.serial) },
+                    onPlayer = onPlayer,
                 )
             }
         }
@@ -285,4 +305,52 @@ private fun SleepScreen(state: FrameUiState, settings: FrameSettings, onWake: ()
             }
         }
     }
+}
+
+/** Scrubber for the video on screen: elapsed / total time and a draggable slider. */
+@Composable
+internal fun SeekBar(player: Player, onScrub: () -> Unit) {
+    var position by remember(player) { mutableLongStateOf(player.currentPosition) }
+    var duration by remember(player) { mutableLongStateOf(player.duration.coerceAtLeast(0L)) }
+    var dragging by remember(player) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(player) {
+        while (true) {
+            if (dragging == null) position = player.currentPosition
+            duration = player.duration.takeIf { it > 0 } ?: 0L
+            delay(250)
+        }
+    }
+    val fraction = dragging ?: if (duration > 0) position.toFloat() / duration else 0f
+    Row(
+        Modifier
+            .padding(bottom = 12.dp)
+            .widthIn(max = 720.dp)
+            .fillMaxWidth(0.7f)
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color.Black.copy(alpha = 0.55f))
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(formatTime((fraction * duration).toLong()), color = Color.White, style = MaterialTheme.typography.labelLarge)
+        Slider(
+            value = fraction.coerceIn(0f, 1f),
+            onValueChange = { dragging = it; onScrub() },
+            onValueChangeFinished = {
+                dragging?.let { f -> player.seekTo((f * duration).toLong()); position = (f * duration).toLong() }
+                dragging = null
+                onScrub()
+            },
+            enabled = duration > 0,
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { contentDescription = "Video position" },
+        )
+        Text(formatTime(duration), color = Color.White, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+private fun formatTime(ms: Long): String {
+    val total = ms / 1000
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }

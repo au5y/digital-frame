@@ -37,6 +37,8 @@ data class FrameSettings(
     val intervalSeconds: Int = 30,
     val playVideos: Boolean = true,
     val muteVideos: Boolean = true,
+    /** Longest a video plays before the slideshow moves on; 0 = the whole video. */
+    val maxVideoSeconds: Int = 0,
     // Overlay
     val overlayEnabled: Boolean = false,
     val showClock: Boolean = true,
